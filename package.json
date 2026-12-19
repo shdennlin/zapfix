@@ -4,7 +4,10 @@
   "description": "Pick elements on your dev page, write a note on each, send them all at once to your AI coding assistant.",
   "type": "module",
   "license": "MIT",
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "skills"
+  ],
   "exports": {
     "./vite": {
       "types": "./dist/vite/index.d.ts",
@@ -26,5 +29,8 @@
     "typescript": "5",
     "vite": "6.4.3",
     "vitest": "4.1.4"
+  },
+  "bin": {
+    "pick-notes": "./dist/cli/bin.js"
   }
 }

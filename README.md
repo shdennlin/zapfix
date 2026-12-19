@@ -31,10 +31,31 @@ The text you wrote, the element's source (`file:line:column` and the component c
 | Vue 3 | single-file component, component chain |
 | anything else | test id, selector, text, box |
 
+## Follow the notes (v2): state, CLI and the /pick skill
+
+Every send also writes `.pick-notes/state.json`: one status per note (`new → reviewed → fixed → verified`, any step may end `failed`), with a summary and evidence. It starts again with each send. Only the CLI changes it:
+
+```
+pick-notes status [--json]                     the batch and each note's state
+pick-notes next [--for review|fix] [--json]    the note to work on next
+pick-notes mark <id> <status> --summary … --evidence …
+```
+
+Rules the CLI enforces: `verified` needs `--evidence` and only follows `fixed`; `reviewed`, `fixed` and `failed` need a `--summary`; a note never goes back to `new`.
+
+`skills/pick/SKILL.md` is a Claude Code skill for it: `/pick` (or `/pick review`) reads each note's source, writes a plan and **changes nothing**, `/pick fix` edits and verifies with the project's own checks, `/pick status` shows progress. Install it by copying the folder:
+
+```
+cp -R skills/pick ~/.claude/skills/pick        # for every project
+cp -R skills/pick <project>/.claude/skills/pick # for one project
+```
+
+Not yet: asking you to accept or reject a fixed note on the page, `/pick retry`, an MCP server, a Codex version.
+
 ## Safety
 
 The receiving endpoint exists only in the dev server, answers only requests addressed to `localhost`/`127.0.0.1`/`[::1]`, caps the body at 256 KB and 100 notes, and writes only under `dir`, whose `.gitignore` is `*`.
 
 ## Develop
 
-`bun test` is `bunx vitest run` (unit); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture`.
+`bunx vitest run` (unit, CLI, skill); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI.

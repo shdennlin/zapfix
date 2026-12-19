@@ -2,6 +2,7 @@
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { readFileSync, rmSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -118,6 +119,16 @@ try {
   assert.match(b.source.file, /App\.svelte$/);
   assert.equal(b.target.selector, '#title');
   assert.ok(existsSync(join(root, '.pick-notes/inbox.md')));
+  // The built CLI reads what the browser sent and moves a note along.
+  const bin = fileURLToPath(new URL('../../dist/cli/bin.js', import.meta.url));
+  const cli = (...args) => execFileSync('node', [bin, ...args], { cwd: root, encoding: 'utf8' });
+  const st = JSON.parse(cli('status', '--json'));
+  assert.equal(st.counts.new, 2);
+  assert.match(st.notes[0].source, /Card\.svelte:\d+/);
+  assert.match(cli('next'), /#1 \[new\] Make this heading smaller/);
+  cli('mark', '1', 'reviewed', '--summary', 'shrink the h2');
+  assert.equal(JSON.parse(cli('status', '--json')).notes[0].status, 'reviewed');
+  assert.throws(() => execFileSync('node', [bin, 'mark', '1', 'verified', '--evidence', 'x'], { cwd: root, stdio: 'pipe' }), /cannot go to "verified"/);
   assert.match(readFileSync(join(root, '.pick-notes/inbox.md'), 'utf8'), /Card\.svelte:\d+/);
   assert.equal(await tray.locator('[data-act="send"]').isDisabled(), true, 'cleared after sending');
   console.log('e2e ok:', a.source.file + ':' + a.source.line, '|', b.source.file + ':' + b.source.line);

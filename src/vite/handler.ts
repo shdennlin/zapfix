@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { Batch } from '../types.js';
 import { agentPrompt, toMarkdown } from '../core/format.js';
+import { newState } from '../state/state.js';
 
 export const MAX_BODY_BYTES = 256 * 1024;
 export const MAX_NOTES = 100;
@@ -30,7 +31,7 @@ export function isLocalHost(hostHeader: string | undefined): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost');
 }
 
-/** Writes `<dir>/inbox.json` (latest), `<dir>/inbox.md` (same, readable) and a dated copy under `history/`. */
+/** Writes `<dir>/inbox.json` (latest), `<dir>/inbox.md` (same, readable), a fresh `<dir>/state.json` and a dated copy under `history/`. */
 export function writeBatch(root: string, dir: string, batch: Batch, now = new Date()) {
   const out = join(root, dir);
   mkdirSync(join(out, 'history'), { recursive: true });
@@ -39,6 +40,8 @@ export function writeBatch(root: string, dir: string, batch: Batch, now = new Da
   const json = JSON.stringify(batch, null, 2);
   writeFileSync(join(out, 'inbox.json'), json);
   writeFileSync(join(out, 'inbox.md'), toMarkdown(batch));
+  // Progress starts again with every send: the notes of the new batch are all "new".
+  writeFileSync(join(out, 'state.json'), JSON.stringify(newState(batch, now), null, 2));
   const stamp = now.toISOString().replace(/[:.]/g, '-');
   writeFileSync(join(out, 'history', `${stamp}.json`), json);
   const path = relative(root, join(out, 'inbox.md')) || 'inbox.md';
