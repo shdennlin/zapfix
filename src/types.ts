@@ -1,0 +1,38 @@
+export type Framework = 'svelte' | 'react' | 'vue' | 'none';
+
+/** Where an element comes from in the source, as far as the framework's dev build says. */
+export interface SourceRef {
+  framework: Framework;
+  file?: string;
+  line?: number;
+  column?: number;
+  /** The nearest component's name, when the framework gives one. */
+  component?: string;
+  /** Components from the nearest outwards (names, or file base names). */
+  chain: string[];
+}
+
+/** What the page itself says about the element, with no framework knowledge. */
+export interface Target {
+  selector: string;
+  testid: string | null;
+  tag: string;
+  classes: string[];
+  text: string;
+  rect: { x: number; y: number; width: number; height: number };
+}
+
+export interface Note {
+  id: number;
+  text: string;
+  source: SourceRef;
+  target: Target;
+}
+
+export interface Batch {
+  createdAt: string;
+  url: string;
+  viewport: { width: number; height: number };
+  theme: 'dark' | 'light' | null;
+  notes: Note[];
+}

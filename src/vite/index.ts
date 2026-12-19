@@ -1,0 +1,79 @@
+import type { Plugin } from 'vite';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { BadBatch, MAX_BODY_BYTES, isLocalHost, parseBatch, writeBatch } from './handler.js';
+
+export interface PickNotesOptions {
+  /** Where the batches are written, relative to the project root. Default ".pick-notes". */
+  dir?: string;
+  /** The key that toggles pick mode together with Alt. Default "KeyP". */
+  toggleCode?: string;
+}
+
+const VIRTUAL = 'virtual:pick-notes/client';
+const RESOLVED = '\0' + VIRTUAL;
+const ENDPOINT = '/__pick-notes';
+// SvelteKit has no index.html to inject into: its client entry is the first module the page loads.
+const KIT_ENTRY = /\/@sveltejs\/kit\/src\/runtime\/client\/entry\.js$/;
+
+/** Dev only: injects the picker into the page and receives the batches it sends. */
+export function pickNotes(options: PickNotesOptions = {}): Plugin {
+  const dir = options.dir ?? '.pick-notes';
+  let root = process.cwd();
+  return {
+    name: 'pick-notes',
+    apply: 'serve',
+    configResolved(config) {
+      root = config.root;
+    },
+    resolveId(id) {
+      return id === VIRTUAL ? RESOLVED : null;
+    },
+    load(id) {
+      if (id !== RESOLVED) return null;
+      const client = readFileSync(fileURLToPath(new URL('../client.js', import.meta.url)), 'utf8');
+      return `${client}\nstart(${JSON.stringify({ endpoint: ENDPOINT, toggleCode: options.toggleCode ?? 'KeyP' })});\n`;
+    },
+    transformIndexHtml() {
+      // An inline `import 'virtual:…'` would reach the browser as written; a src is served by Vite.
+      return [{ tag: 'script', attrs: { type: 'module', src: `/@id/__x00__${VIRTUAL}` }, injectTo: 'body' }];
+    },
+    transform(code, id) {
+      if (!KIT_ENTRY.test(id.split('?')[0])) return null;
+      return { code: `import '${VIRTUAL}';\n${code}`, map: null };
+    },
+    configureServer(server) {
+      server.middlewares.use(ENDPOINT, (req, res) => {
+        const reply = (status: number, body: unknown) => {
+          res.statusCode = status;
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify(body));
+        };
+        if (req.method !== 'POST') return reply(405, { error: 'POST only' });
+        if (!isLocalHost(req.headers.host)) return reply(403, { error: 'local requests only' });
+        const origin = req.headers.origin;
+        if (origin && !isLocalHost(new URL(origin).host)) return reply(403, { error: 'local requests only' });
+        const chunks: Buffer[] = [];
+        let size = 0;
+        req.on('data', (c: Buffer) => {
+          size += c.length;
+          if (size > MAX_BODY_BYTES) {
+            reply(413, { error: 'too large' });
+            req.destroy();
+          } else chunks.push(c);
+        });
+        req.on('end', () => {
+          if (res.writableEnded) return;
+          try {
+            const batch = parseBatch(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+            reply(200, writeBatch(root, dir, batch));
+          } catch (e) {
+            reply(e instanceof BadBatch || e instanceof SyntaxError ? 400 : 500, { error: (e as Error).message });
+          }
+        });
+      });
+    },
+  };
+}
+
+export default pickNotes;
