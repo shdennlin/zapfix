@@ -1,5 +1,6 @@
 import { createCollector } from '../core/batch.js';
 import { describeElement } from '../core/describe.js';
+import { step, type Direction } from '../core/navigate.js';
 import { resolveSource, sourceLabel } from '../core/resolve.js';
 import type { Batch } from '../types.js';
 
@@ -115,6 +116,8 @@ export function start(options: StartOptions) {
         <ol><li>Pick an element on the page.</li><li>Write what should change; add as many as you like.</li><li>Send them all at once, then paste the copied sentence to your AI.</li></ol>
         <div class="keys">
           <span><kbd>Alt</kbd>+<kbd>${hotkey}</kbd></span><span>Start or stop picking</span>
+          <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span><span>While picking: parent, child, previous, next element</span>
+          <span><kbd>Enter</kbd></span><span>While picking: select the highlighted element</span>
           <span><kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd></span><span>Add the note</span>
           <span><kbd>Alt</kbd>+<kbd>Enter</kbd></span><span>Send all notes</span>
           <span><kbd>Esc</kbd></span><span>Stop picking or close</span>
@@ -168,6 +171,12 @@ export function start(options: StartOptions) {
   let open = loadJson<boolean>(KEY.open, false);
   let panel: 'help' | 'settings' | null = null;
   let popover: HTMLElement | null = null;
+  // The element picked out at the moment: by the mouse, or moved by the arrow keys. After a key press the
+  // choice is kept until the mouse has really moved (a few pixels of shaking must not take it back).
+  let hovered: Element | null = null;
+  let trail: readonly Element[] = [];
+  let lock: { x: number; y: number } | null = null;
+  let lastMouse = { x: 0, y: 0 };
 
   const isOurs = (e: Event) => e.composedPath().includes(host);
   const say = (text: string) => {
@@ -230,6 +239,9 @@ export function start(options: StartOptions) {
     if (!on) {
       hl.style.display = 'none';
       card.style.display = 'none';
+      hovered = null;
+      trail = [];
+      lock = null;
     }
     document.documentElement.style.cursor = on ? 'crosshair' : '';
     render();
@@ -393,10 +405,8 @@ export function start(options: StartOptions) {
   addEventListener('resize', () => pos && (pos = place(pos.right, pos.bottom)));
 
   // Pick mode: the page does not react to the click, the picker takes it.
-  const onMove = (e: MouseEvent) => {
-    if (!picking || isOurs(e) || popover) return;
-    const el = e.target as Element;
-    if (!(el instanceof Element)) return;
+  function show(el: Element) {
+    hovered = el;
     const r = el.getBoundingClientRect();
     Object.assign(hl.style, { display: 'block', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
     const source = resolveSource(el);
@@ -412,7 +422,27 @@ export function start(options: StartOptions) {
       left: `${clamp(r.left, 6, innerWidth - c.width - 6)}px`,
       top: `${above >= 6 ? above : Math.min(r.bottom + 8, innerHeight - c.height - 6)}px`,
     });
+  }
+  const onMove = (e: MouseEvent) => {
+    lastMouse = { x: e.clientX, y: e.clientY };
+    if (!picking || isOurs(e) || popover) return;
+    if (lock && Math.hypot(e.clientX - lock.x, e.clientY - lock.y) < 8) return;
+    lock = null;
+    const el = e.target as Element;
+    if (!(el instanceof Element)) return;
+    trail = [];
+    show(el);
   };
+  const ours = (el: Element) => el === host || host.contains(el);
+  function navigate(dir: Direction) {
+    const start = hovered ?? document.elementFromPoint(lastMouse.x, lastMouse.y);
+    if (!start || ours(start)) return;
+    const next = step({ current: start, trail }, dir, { ignore: ours });
+    trail = next.trail;
+    lock = { ...lastMouse };
+    show(next.current);
+  }
+  const ARROWS: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   const swallow = (e: Event) => {
     if (!picking || isOurs(e)) return;
     e.preventDefault();
@@ -425,6 +455,21 @@ export function start(options: StartOptions) {
     if (el instanceof Element) openPopover(el, null);
   };
   const onKey = (e: KeyboardEvent) => {
+    if (picking && !popover && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+      const dir = ARROWS[e.key];
+      if (dir) {
+        e.preventDefault();
+        e.stopPropagation();
+        navigate(dir);
+        return;
+      }
+      if (e.key === 'Enter' && hovered) {
+        e.preventDefault();
+        e.stopPropagation();
+        openPopover(hovered, null);
+        return;
+      }
+    }
     if (e.altKey && e.code === options.toggleCode) {
       e.preventDefault();
       setPicking(!picking);

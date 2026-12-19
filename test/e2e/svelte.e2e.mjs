@@ -112,8 +112,54 @@ try {
   assert.equal(await page.locator('[data-pick-notes] >> textarea').count(), 0, 'Escape closes the note box');
   await page.hover('[data-testid="card"] h2');
 
+  // Arrow keys walk the element tree while picking.
+  const meta = () => page.locator('[data-pick-notes] >> .card .meta').textContent();
+  const key = (k) => page.keyboard.press(k);
+  assert.match(await meta(), /^h2/);
+  await key('ArrowUp');
+  assert.match(await meta(), /^section\.card/, 'up: the parent');
+  await key('ArrowUp');
+  assert.match(await meta(), /^main/, 'up again: the next parent');
+  await key('ArrowDown');
+  assert.match(await meta(), /^section\.card/, 'down: back to where we came from');
+  await key('ArrowDown');
+  assert.match(await meta(), /^h2/, 'down again: the heading');
+  await key('ArrowDown');
+  assert.match(await meta(), /^h2/, 'down: nothing below a heading that only holds text');
+  await key('ArrowRight');
+  assert.match(await meta(), /^button\.go/, 'right: the next sibling');
+  await key('ArrowRight');
+  assert.match(await meta(), /^button\.go/, 'right: nothing after the last one');
+  await key('ArrowLeft');
+  assert.match(await meta(), /^h2/, 'left: the previous sibling');
+  // A shake of the hand does not take the choice back; a real move does.
+  await key('ArrowUp');
+  const h2box = await page.locator('[data-testid="card"] h2').boundingBox();
+  const mx = h2box.x + h2box.width / 2;
+  const my = h2box.y + h2box.height / 2;
+  await page.mouse.move(mx + 3, my + 3);
+  assert.match(await meta(), /^section\.card/, 'a small mouse move keeps the keyboard choice');
+  const titleBox = await page.locator('#title').boundingBox();
+  await page.mouse.move(titleBox.x + 20, titleBox.y + titleBox.height / 2, { steps: 4 });
+  assert.match(await meta(), /^h1/, 'a real mouse move takes over again');
+  // The arrows never scroll the page while picking (the fixture page is tall enough to scroll).
+  assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1000), 'the page can scroll');
+  assert.equal(await page.evaluate(() => window.scrollY), 0, 'and did not');
+  await page.hover('[data-testid="card"] h2');
+
   // Note 1: the card heading.
-  await page.click('[data-testid="card"] h2');
+  // Chosen with the keyboard: up to the card and back down to the heading, then Enter.
+  await page.hover('[data-testid="card"] h2');
+  await key('ArrowUp');
+  await key('ArrowDown');
+  await key('Enter');
+  assert.equal(await page.locator('[data-pick-notes] >> textarea').count(), 1, 'Enter opens the note box');
+  // With the note box open the arrows belong to the text: they move the caret and not the choice.
+  const area = page.locator('[data-pick-notes] >> textarea');
+  await area.fill('abc');
+  await key('ArrowLeft');
+  await page.keyboard.type('X');
+  assert.equal(await area.inputValue(), 'abXc', 'arrows move the caret in the note box');
   await page.locator('[data-pick-notes] >> textarea').fill('Make this heading smaller');
   await page.keyboard.press('Meta+Enter');
   // Note 2: a plain element in App.svelte.
