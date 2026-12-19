@@ -23,6 +23,34 @@ try {
   const tray = page.locator('[data-pick-notes] >> .tray');
   assert.equal(await tray.locator('[data-act="send"]').isDisabled(), true, 'nothing to send yet');
 
+  // The tray can be dragged by its grip, stays inside the window, survives a reload, and resets on a double click.
+  const bar = () => page.locator('[data-pick-notes] >> .bar').boundingBox();
+  const grip = page.locator('[data-pick-notes] >> .grip');
+  const home = await bar();
+  const g = await grip.boundingBox();
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width / 2 - 300, g.y + g.height / 2 - 200, { steps: 6 });
+  await page.mouse.up();
+  const moved = await bar();
+  assert.ok(Math.abs(moved.x - (home.x - 300)) < 3 && Math.abs(moved.y - (home.y - 200)) < 3, `moved by the drag: ${JSON.stringify([home, moved])}`);
+  await page.reload();
+  await page.waitForSelector('[data-pick-notes]', { state: 'attached' });
+  await page.waitForTimeout(200);
+  const again = await bar();
+  assert.ok(Math.abs(again.x - moved.x) < 3 && Math.abs(again.y - moved.y) < 3, 'position kept after a reload');
+  const g2 = await grip.boundingBox();
+  await page.mouse.move(g2.x + 4, g2.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(-500, -500, { steps: 4 });
+  await page.mouse.up();
+  const edge = await bar();
+  assert.ok(edge.x >= 0 && edge.y >= 0, `kept inside the window: ${JSON.stringify(edge)}`);
+  await page.locator('[data-pick-notes] >> .grip').dblclick();
+  const back = await bar();
+  assert.ok(Math.abs(back.x - home.x) < 3 && Math.abs(back.y - home.y) < 3, 'double click goes back to the corner');
+  await page.locator('[data-pick-notes] >> .tray').screenshot({ path: process.env.PN_SHOT ?? '/tmp/pick-notes-tray.png' });
+
   await page.keyboard.press('Alt+KeyP');
   await page.hover('[data-testid="card"] h2');
   const label = await page.locator('[data-pick-notes] >> .tag').textContent();

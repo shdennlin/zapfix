@@ -24,9 +24,19 @@ const CSS = `
 button.b { background: #232a36; color: #e8ecf2; border: 1px solid #414a59; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 button.b.primary { background: #4c8dff; border-color: #4c8dff; color: #fff; }
 button.b:disabled { opacity: .5; cursor: default; }
-.tray { position: fixed; right: 12px; bottom: 12px; z-index: 5; display: flex; gap: 8px; align-items: center; background: #1b212b; color: #e8ecf2; border: 1px solid #414a59; border-radius: 10px; padding: 6px 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
-.tray .msg { color: #98a1ae; max-width: 260px; }
-.tray .mode { color: #4c8dff; }
+.tray { position: fixed; right: 14px; bottom: 14px; z-index: 5; }
+.bar { display: flex; align-items: center; gap: 6px; background: #121722; color: #e8ecf2; border: 1px solid #2c3647; border-radius: 999px; padding: 4px 6px 4px 4px; box-shadow: 0 10px 28px rgba(0,0,0,.5), 0 0 0 1px rgba(76,141,255,.15); }
+.grip { width: 18px; height: 28px; display: flex; align-items: center; justify-content: center; cursor: grab; color: #5f6876; touch-action: none; user-select: none; border-radius: 999px; }
+.grip:hover { color: #98a1ae; }
+.tray.dragging .grip { cursor: grabbing; color: #4c8dff; }
+.icon { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid transparent; background: transparent; color: #98a1ae; cursor: pointer; padding: 0; }
+.icon:hover:not(:disabled) { background: #1d2535; color: #e8ecf2; }
+.icon:disabled { opacity: .35; cursor: default; }
+.icon.on { background: #4c8dff; color: #fff; box-shadow: 0 0 0 3px rgba(76,141,255,.3); }
+.send { height: 28px; border-radius: 999px; border: 0; padding: 0 12px; background: #4c8dff; color: #fff; font-weight: 600; cursor: pointer; }
+.send:disabled { background: #232a36; color: #5f6876; cursor: default; }
+.msg { position: absolute; right: 0; bottom: calc(100% + 8px); max-width: 320px; background: #121722; color: #cdd5e1; border: 1px solid #2c3647; border-radius: 8px; padding: 6px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.msg:empty { display: none; }
 `;
 
 export function start(options: StartOptions) {
@@ -39,20 +49,28 @@ export function start(options: StartOptions) {
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style>
     <div class="hl"></div><div class="tag"></div><div class="pins"></div>
-    <div class="tray"><span class="mode"></span><span class="msg"></span>
-      <button class="b" data-act="pick"></button>
-      <button class="b primary" data-act="send">Send</button>
-      <button class="b" data-act="clear">Clear</button></div>`;
+    <div class="tray"><div class="msg" role="status"></div>
+      <div class="bar">
+        <span class="grip" title="Drag to move · double-click to reset" aria-label="Move the picker">
+          <svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg></span>
+        <button class="icon" data-act="pick" aria-pressed="false" title="Pick an element (Alt+P)" aria-label="Pick an element">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="4.2"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg></button>
+        <button class="send" data-act="send">Send</button>
+        <button class="icon" data-act="clear" title="Clear all notes" aria-label="Clear all notes">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg></button>
+      </div>
+    </div>`;
   document.documentElement.appendChild(host);
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector(sel) as T;
   const hl = $('.hl');
   const tag = $('.tag');
   const pins = $('.pins');
-  const modeEl = $('.mode');
+  const tray = $('.tray');
+  const grip = $('.grip');
   const msgEl = $('.msg');
   const pickBtn = $<HTMLButtonElement>('[data-act="pick"]');
-  const sendBtn = $<HTMLButtonElement>('[data-act="send"]');
+  const sendBtn = $<HTMLButtonElement>('.send');
   const clearBtn = $<HTMLButtonElement>('[data-act="clear"]');
 
   let picking = false;
@@ -66,13 +84,13 @@ export function start(options: StartOptions) {
   }
 
   function render() {
-    modeEl.textContent = picking ? 'Picking…' : '';
-    pickBtn.textContent = picking ? 'Stop (Esc)' : 'Pick (Alt+P)';
+    pickBtn.classList.toggle('on', picking);
+    pickBtn.setAttribute('aria-pressed', String(picking));
+    pickBtn.title = picking ? 'Stop picking (Esc)' : 'Pick an element (Alt+P)';
     const n = collector.count();
     sendBtn.disabled = n === 0;
     clearBtn.disabled = n === 0;
     sendBtn.textContent = n ? `Send ${n}` : 'Send';
-    if (!msgEl.textContent) msgEl.textContent = n ? `${n} note${n === 1 ? '' : 's'}` : '';
     placePins();
   }
 
@@ -238,6 +256,50 @@ export function start(options: StartOptions) {
       void send();
     } else if (e.key === 'Escape' && !popover && picking) setPicking(false);
   };
+
+  // The tray can be dragged by its grip; where it was left is remembered, a double click resets it.
+  const POS_KEY = 'pick-notes:position';
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
+  function place(x: number, y: number) {
+    const r = tray.getBoundingClientRect();
+    const nx = clamp(x, 4, innerWidth - r.width - 4);
+    const ny = clamp(y, 4, innerHeight - r.height - 4);
+    Object.assign(tray.style, { left: `${nx}px`, top: `${ny}px`, right: 'auto', bottom: 'auto' });
+    return { x: nx, y: ny };
+  }
+  const saved = (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(POS_KEY) ?? 'null');
+      return v && typeof v.x === 'number' && typeof v.y === 'number' ? (v as { x: number; y: number }) : null;
+    } catch {
+      return null;
+    }
+  })();
+  let pos = saved;
+  if (pos) requestAnimationFrame(() => (pos = place(pos!.x, pos!.y)));
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const r = tray.getBoundingClientRect();
+    const dx = e.clientX - r.left;
+    const dy = e.clientY - r.top;
+    grip.setPointerCapture(e.pointerId);
+    tray.classList.add('dragging');
+    const move = (m: PointerEvent) => (pos = place(m.clientX - dx, m.clientY - dy));
+    const up = () => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      tray.classList.remove('dragging');
+      if (pos) localStorage.setItem(POS_KEY, JSON.stringify(pos));
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+  });
+  grip.addEventListener('dblclick', () => {
+    pos = null;
+    localStorage.removeItem(POS_KEY);
+    Object.assign(tray.style, { left: '', top: '', right: '', bottom: '' });
+  });
+  addEventListener('resize', () => pos && (pos = place(pos.x, pos.y)));
 
   document.addEventListener('mousemove', onMove, true);
   document.addEventListener('mousedown', swallow, true);
