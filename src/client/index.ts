@@ -7,15 +7,32 @@ export interface StartOptions {
   endpoint: string;
   /** `KeyboardEvent.code` that toggles pick mode together with Alt. */
   toggleCode: string;
+  /** Folder the batches are written to, shown in Settings. */
+  dir: string;
+}
+
+interface Settings {
+  /** Copy the sentence for the AI to the clipboard after a send. */
+  copyPrompt: boolean;
+  /** Keep the notes (and their pins) after a send instead of clearing them. */
+  keepNotes: boolean;
+  /** Fold the dock back into the round button after a send. */
+  collapseAfterSend: boolean;
 }
 
 const HOST_ATTR = 'data-pick-notes';
+const KEY = { settings: 'pick-notes:settings', open: 'pick-notes:open', position: 'pick-notes:position' };
+const DEFAULTS: Settings = { copyPrompt: true, keepNotes: false, collapseAfterSend: false };
 
 const CSS = `
 :host { all: initial; }
-* { box-sizing: border-box; font: 12px/1.4 ui-sans-serif, system-ui, sans-serif; }
-.hl { position: fixed; pointer-events: none; border: 2px solid #4c8dff; background: rgba(76,141,255,.12); border-radius: 3px; z-index: 1; display: none; }
-.tag { position: fixed; pointer-events: none; background: #1a2233; color: #e8ecf2; padding: 2px 6px; border-radius: 3px; z-index: 2; display: none; font-family: ui-monospace, monospace; max-width: 60vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+* { box-sizing: border-box; font: 12px/1.45 ui-sans-serif, system-ui, sans-serif; }
+kbd { font: 11px ui-monospace, monospace; background: #1d2535; border: 1px solid #34405a; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: #cdd5e1; }
+.hl { position: fixed; pointer-events: none; border: 1.5px solid #5b9dff; background: rgba(91,157,255,.14); border-radius: 3px; z-index: 1; display: none; box-shadow: 0 0 0 1px rgba(10,14,22,.6); }
+.card { position: fixed; pointer-events: none; z-index: 2; display: none; max-width: 380px; background: #111723; color: #e8ecf2; border: 1px solid #2c3647; border-radius: 10px; padding: 7px 10px; box-shadow: 0 10px 26px rgba(0,0,0,.55); }
+.card .name { font-weight: 700; font-size: 13px; color: #7fb4ff; }
+.card .file { font-family: ui-monospace, monospace; color: #98a1ae; word-break: break-all; }
+.card .meta { font-family: ui-monospace, monospace; color: #5f6876; }
 .pin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #4c8dff; color: #fff; font-weight: 700; text-align: center; line-height: 20px; cursor: pointer; z-index: 3; border: 0; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .pop { position: fixed; z-index: 4; width: 280px; background: #1b212b; color: #e8ecf2; border: 1px solid #414a59; border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 .pop .where { color: #98a1ae; font-family: ui-monospace, monospace; margin-bottom: 6px; word-break: break-all; }
@@ -24,73 +41,163 @@ const CSS = `
 button.b { background: #232a36; color: #e8ecf2; border: 1px solid #414a59; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 button.b.primary { background: #4c8dff; border-color: #4c8dff; color: #fff; }
 button.b:disabled { opacity: .5; cursor: default; }
-.tray { position: fixed; right: 14px; bottom: 14px; z-index: 5; }
-.bar { display: flex; align-items: center; gap: 6px; background: #121722; color: #e8ecf2; border: 1px solid #2c3647; border-radius: 999px; padding: 4px 6px 4px 4px; box-shadow: 0 10px 28px rgba(0,0,0,.5), 0 0 0 1px rgba(76,141,255,.15); }
-.grip { width: 18px; height: 28px; display: flex; align-items: center; justify-content: center; cursor: grab; color: #5f6876; touch-action: none; user-select: none; border-radius: 999px; }
-.grip:hover { color: #98a1ae; }
-.tray.dragging .grip { cursor: grabbing; color: #4c8dff; }
+
+.tray { position: fixed; right: 16px; bottom: 16px; z-index: 5; }
+.bar { display: flex; align-items: center; gap: 4px; background: #111723; color: #e8ecf2; border: 1px solid #2c3647; border-radius: 999px; padding: 4px; box-shadow: 0 10px 28px rgba(0,0,0,.5); }
+.tray:not(.open) .bar { background: none; border: 0; box-shadow: none; padding: 0; }
+.tray:not(.open) .bar > :not(.fab) { display: none; }
+.sep { width: 1px; height: 18px; background: #2c3647; margin: 0 2px; }
+.fab { position: relative; flex: none; width: 38px; height: 38px; border-radius: 50%; border: 2px solid transparent; padding: 0; cursor: grab; touch-action: none; color: #e8ecf2;
+  background: linear-gradient(#151c2b, #151c2b) padding-box, conic-gradient(from 200deg, #35d0ba, #4c8dff, #a56bff, #35d0ba) border-box;
+  display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(0,0,0,.5); transition: opacity .15s, transform .15s; }
+.tray:not(.open):not(.picking) .fab { opacity: .6; }
+.fab:hover { opacity: 1 !important; transform: scale(1.06); }
+.tray.dragging .fab { cursor: grabbing; transform: scale(1.1); }
+.tray.picking .fab { animation: pulse 1.5s ease-out infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(76,141,255,.55); } 100% { box-shadow: 0 0 0 12px rgba(76,141,255,0); } }
+@media (prefers-reduced-motion: reduce) { .tray.picking .fab { animation: none; box-shadow: 0 0 0 4px rgba(76,141,255,.4); } .fab { transition: none; } }
+.badge { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #f0a54a; color: #241600; font-weight: 700; font-size: 10px; line-height: 17px; text-align: center; border: 2px solid #111723; }
+.badge:empty { display: none; }
 .icon { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid transparent; background: transparent; color: #98a1ae; cursor: pointer; padding: 0; }
 .icon:hover:not(:disabled) { background: #1d2535; color: #e8ecf2; }
 .icon:disabled { opacity: .35; cursor: default; }
 .icon.on { background: #4c8dff; color: #fff; box-shadow: 0 0 0 3px rgba(76,141,255,.3); }
+.icon[aria-expanded="true"] { background: #1d2535; color: #fff; }
 .send { height: 28px; border-radius: 999px; border: 0; padding: 0 12px; background: #4c8dff; color: #fff; font-weight: 600; cursor: pointer; }
 .send:disabled { background: #232a36; color: #5f6876; cursor: default; }
-.msg { position: absolute; right: 0; bottom: calc(100% + 8px); max-width: 320px; background: #121722; color: #cdd5e1; border: 1px solid #2c3647; border-radius: 8px; padding: 6px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
-.msg:empty { display: none; }
+.msg { position: absolute; right: 0; bottom: calc(100% + 8px); max-width: 320px; background: #111723; color: #cdd5e1; border: 1px solid #2c3647; border-radius: 8px; padding: 6px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.msg:empty, .tray.panel-open .msg { display: none; }
+.panel { position: absolute; right: 0; bottom: calc(100% + 10px); width: 300px; background: #111723; color: #cdd5e1; border: 1px solid #2c3647; border-radius: 12px; padding: 12px 14px; box-shadow: 0 14px 34px rgba(0,0,0,.55); display: none; }
+.panel.show { display: block; }
+.panel h3 { margin: 0 0 8px; font-size: 13px; color: #e8ecf2; }
+.panel ol { margin: 0 0 10px; padding-left: 18px; color: #98a1ae; }
+.panel .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; align-items: center; margin: 0 0 8px; }
+.panel .note { color: #5f6876; margin: 8px 0 0; word-break: break-all; }
+.panel label.opt { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; cursor: pointer; }
+.panel label.opt input { margin: 2px 0 0; accent-color: #4c8dff; }
+.panel .reset { margin-top: 6px; }
 `;
+
+const loadJson = <T>(key: string, fallback: T): T => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : (JSON.parse(raw) as T);
+  } catch {
+    return fallback;
+  }
+};
+const saveJson = (key: string, value: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage may be blocked; the picker still works for this page load */
+  }
+};
 
 export function start(options: StartOptions) {
   if (document.querySelector(`[${HOST_ATTR}]`)) return;
   const collector = createCollector();
   const elements = new Map<number, Element>();
+  const settings: Settings = { ...DEFAULTS, ...loadJson<Partial<Settings>>(KEY.settings, {}) };
+  const hotkey = options.toggleCode.replace(/^(Key|Digit)/, '');
 
   const host = document.createElement('div');
   host.setAttribute(HOST_ATTR, '');
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style>
-    <div class="hl"></div><div class="tag"></div><div class="pins"></div>
+    <div class="hl"></div><div class="card"><div class="name"></div><div class="file"></div><div class="meta"></div></div><div class="pins"></div>
     <div class="tray"><div class="msg" role="status"></div>
+      <div class="panel" data-panel="help" role="dialog" aria-label="Help">
+        <h3>Pick notes</h3>
+        <ol><li>Pick an element on the page.</li><li>Write what should change; add as many as you like.</li><li>Send them all at once, then paste the copied sentence to your AI.</li></ol>
+        <div class="keys">
+          <span><kbd>Alt</kbd>+<kbd>${hotkey}</kbd></span><span>Start or stop picking</span>
+          <span><kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd></span><span>Add the note</span>
+          <span><kbd>Alt</kbd>+<kbd>Enter</kbd></span><span>Send all notes</span>
+          <span><kbd>Esc</kbd></span><span>Stop picking or close</span>
+          <span>Round button</span><span>Click: open or close · drag: move · double-click: reset</span>
+        </div>
+        <p class="note">Dev only: this panel is not part of your build.</p>
+      </div>
+      <div class="panel" data-panel="settings" role="dialog" aria-label="Settings">
+        <h3>Settings</h3>
+        <label class="opt"><input type="checkbox" data-setting="copyPrompt"><span>Copy the sentence for my AI after sending</span></label>
+        <label class="opt"><input type="checkbox" data-setting="keepNotes"><span>Keep the notes after sending</span></label>
+        <label class="opt"><input type="checkbox" data-setting="collapseAfterSend"><span>Fold into the round button after sending</span></label>
+        <button class="b reset" data-act="reset-position">Reset position</button>
+        <p class="note">Notes are written to <b class="dir"></b>/inbox.md</p>
+      </div>
       <div class="bar">
-        <span class="grip" title="Drag to move · double-click to reset" aria-label="Move the picker">
-          <svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg></span>
-        <button class="icon" data-act="pick" aria-pressed="false" title="Pick an element (Alt+P)" aria-label="Pick an element">
+        <button class="icon" data-act="pick" aria-pressed="false" title="Pick an element (Alt+${hotkey})" aria-label="Pick an element">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="4.2"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg></button>
         <button class="send" data-act="send">Send</button>
         <button class="icon" data-act="clear" title="Clear all notes" aria-label="Clear all notes">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg></button>
+        <span class="sep"></span>
+        <button class="icon" data-act="help" aria-expanded="false" title="Help" aria-label="Help">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.3"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.3-.8.7-.8 1.3M8 11.6v.1"/></svg></button>
+        <button class="icon" data-act="settings" aria-expanded="false" title="Settings" aria-label="Settings">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.6"/><circle cx="5.5" cy="11.5" r="1.6"/></svg></button>
+        <button class="fab" data-act="fab" aria-expanded="false" title="Pick notes: click to open, drag to move, double-click to reset" aria-label="Pick notes">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3.5" stroke-dasharray="2.6 2.4"/><circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3"/></svg>
+          <span class="badge"></span></button>
       </div>
     </div>`;
   document.documentElement.appendChild(host);
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector(sel) as T;
   const hl = $('.hl');
-  const tag = $('.tag');
+  const card = $('.card');
   const pins = $('.pins');
   const tray = $('.tray');
-  const grip = $('.grip');
+  const fab = $<HTMLButtonElement>('.fab');
+  const badge = $('.badge');
   const msgEl = $('.msg');
   const pickBtn = $<HTMLButtonElement>('[data-act="pick"]');
   const sendBtn = $<HTMLButtonElement>('.send');
   const clearBtn = $<HTMLButtonElement>('[data-act="clear"]');
+  const helpBtn = $<HTMLButtonElement>('[data-act="help"]');
+  const settingsBtn = $<HTMLButtonElement>('[data-act="settings"]');
+  const panels = { help: $('[data-panel="help"]'), settings: $('[data-panel="settings"]') };
+  $('.dir').textContent = options.dir;
 
   let picking = false;
-  let editing: { el: Element; id: number | null } | null = null;
+  let open = loadJson<boolean>(KEY.open, false);
+  let panel: 'help' | 'settings' | null = null;
   let popover: HTMLElement | null = null;
 
   const isOurs = (e: Event) => e.composedPath().includes(host);
-
-  function say(text: string) {
+  const say = (text: string) => {
     msgEl.textContent = text;
+  };
+
+  function setOpen(on: boolean) {
+    open = on;
+    saveJson(KEY.open, on);
+    if (!on) setPanel(null);
+    render();
+  }
+
+  function setPanel(next: 'help' | 'settings' | null) {
+    panel = panel === next ? null : next;
+    for (const [name, el] of Object.entries(panels)) el.classList.toggle('show', panel === name);
+    helpBtn.setAttribute('aria-expanded', String(panel === 'help'));
+    settingsBtn.setAttribute('aria-expanded', String(panel === 'settings'));
+    tray.classList.toggle('panel-open', panel !== null);
   }
 
   function render() {
+    tray.classList.toggle('open', open);
+    tray.classList.toggle('picking', picking);
+    fab.setAttribute('aria-expanded', String(open));
     pickBtn.classList.toggle('on', picking);
     pickBtn.setAttribute('aria-pressed', String(picking));
-    pickBtn.title = picking ? 'Stop picking (Esc)' : 'Pick an element (Alt+P)';
+    pickBtn.title = picking ? 'Stop picking (Esc)' : `Pick an element (Alt+${hotkey})`;
     const n = collector.count();
     sendBtn.disabled = n === 0;
     clearBtn.disabled = n === 0;
     sendBtn.textContent = n ? `Send ${n}` : 'Send';
+    badge.textContent = n ? String(n) : '';
     placePins();
   }
 
@@ -116,9 +223,10 @@ export function start(options: StartOptions) {
 
   function setPicking(on: boolean) {
     picking = on;
+    if (on && !open) setOpen(true);
     if (!on) {
       hl.style.display = 'none';
-      tag.style.display = 'none';
+      card.style.display = 'none';
     }
     document.documentElement.style.cursor = on ? 'crosshair' : '';
     render();
@@ -127,13 +235,11 @@ export function start(options: StartOptions) {
   function closePopover() {
     popover?.remove();
     popover = null;
-    editing = null;
   }
 
   function openPopover(el: Element, id: number | null) {
     closePopover();
-    editing = { el, id };
-    const note = id === null ? null : collector.list().find((n) => n.id === id) ?? null;
+    const note = id === null ? null : (collector.list().find((n) => n.id === id) ?? null);
     const source = resolveSource(el);
     const where = sourceLabel(source) ?? describeElement(el).selector;
     const r = el.getBoundingClientRect();
@@ -155,7 +261,7 @@ export function start(options: StartOptions) {
         elements.set(added.id, el);
       } else collector.update(id, text);
       closePopover();
-      msgEl.textContent = '';
+      say('');
       render();
     };
     pop.addEventListener('click', (e) => {
@@ -166,7 +272,7 @@ export function start(options: StartOptions) {
         collector.remove(id);
         elements.delete(id);
         closePopover();
-        msgEl.textContent = '';
+        say('');
         render();
       }
     });
@@ -215,15 +321,73 @@ export function start(options: StartOptions) {
       });
       const out = (await res.json()) as { path?: string; count?: number; prompt?: string; error?: string };
       if (!res.ok || !out.prompt) throw new Error(out.error ?? `HTTP ${res.status}`);
-      const copied = await copy(out.prompt);
-      collector.clear();
-      elements.clear();
+      const copied = settings.copyPrompt ? await copy(out.prompt) : false;
+      if (!settings.keepNotes) {
+        collector.clear();
+        elements.clear();
+      }
       say(`Sent ${out.count} → ${out.path}${copied ? '. Prompt copied: paste it to your AI.' : ''}`);
+      if (settings.collapseAfterSend) setOpen(false);
     } catch (e) {
       say(`Not sent: ${(e as Error).message}`);
     }
     render();
   }
+
+  // The round button: a click opens or closes the dock, a drag (more than 4 px) moves it. The place is
+  // kept as the distance from the window's right and bottom edges, so the button stays put when the
+  // dock opens to its left.
+  let pos = loadJson<{ right: number; bottom: number } | null>(KEY.position, null);
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
+  function place(right: number, bottom: number) {
+    const r = tray.getBoundingClientRect();
+    const rr = clamp(right, 4, innerWidth - r.width - 4);
+    const bb = clamp(bottom, 4, innerHeight - r.height - 4);
+    Object.assign(tray.style, { right: `${rr}px`, bottom: `${bb}px` });
+    return { right: rr, bottom: bb };
+  }
+  if (pos && typeof pos.right === 'number' && typeof pos.bottom === 'number') {
+    const p = pos;
+    requestAnimationFrame(() => (pos = place(p.right, p.bottom)));
+  } else pos = null;
+
+  fab.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const r = tray.getBoundingClientRect();
+    const offX = r.right - e.clientX;
+    const offY = r.bottom - e.clientY;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let moved = false;
+    fab.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) => {
+      if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 4) return;
+      moved = true;
+      tray.classList.add('dragging');
+      pos = place(innerWidth - (m.clientX + offX), innerHeight - (m.clientY + offY));
+    };
+    const up = () => {
+      fab.removeEventListener('pointermove', move);
+      fab.removeEventListener('pointerup', up);
+      tray.classList.remove('dragging');
+      if (moved) {
+        if (pos) saveJson(KEY.position, pos);
+      } else setOpen(!open);
+    };
+    fab.addEventListener('pointermove', move);
+    fab.addEventListener('pointerup', up);
+  });
+  const resetPosition = () => {
+    pos = null;
+    try {
+      localStorage.removeItem(KEY.position);
+    } catch {
+      /* nothing to remove */
+    }
+    Object.assign(tray.style, { right: '', bottom: '' });
+  };
+  fab.addEventListener('dblclick', resetPosition);
+  addEventListener('resize', () => pos && (pos = place(pos.right, pos.bottom)));
 
   // Pick mode: the page does not react to the click, the picker takes it.
   const onMove = (e: MouseEvent) => {
@@ -232,9 +396,19 @@ export function start(options: StartOptions) {
     if (!(el instanceof Element)) return;
     const r = el.getBoundingClientRect();
     Object.assign(hl.style, { display: 'block', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-    const label = sourceLabel(resolveSource(el)) ?? describeElement(el).selector;
-    tag.textContent = label;
-    Object.assign(tag.style, { display: 'block', left: `${Math.max(4, r.left)}px`, top: `${Math.max(4, r.top - 22)}px` });
+    const source = resolveSource(el);
+    const target = describeElement(el);
+    (card.querySelector('.name') as HTMLElement).textContent = source.component ?? target.tag;
+    (card.querySelector('.file') as HTMLElement).textContent = sourceLabel(source) ?? target.selector;
+    (card.querySelector('.meta') as HTMLElement).textContent =
+      `${target.tag}${target.classes.length ? '.' + target.classes.slice(0, 2).join('.') : ''} · ${target.rect.width}×${target.rect.height}`;
+    card.style.display = 'block';
+    const c = card.getBoundingClientRect();
+    const above = r.top - c.height - 8;
+    Object.assign(card.style, {
+      left: `${clamp(r.left, 6, innerWidth - c.width - 6)}px`,
+      top: `${above >= 6 ? above : Math.min(r.bottom + 8, innerHeight - c.height - 6)}px`,
+    });
   };
   const swallow = (e: Event) => {
     if (!picking || isOurs(e)) return;
@@ -254,52 +428,11 @@ export function start(options: StartOptions) {
     } else if (e.altKey && e.key === 'Enter') {
       e.preventDefault();
       void send();
-    } else if (e.key === 'Escape' && !popover && picking) setPicking(false);
-  };
-
-  // The tray can be dragged by its grip; where it was left is remembered, a double click resets it.
-  const POS_KEY = 'pick-notes:position';
-  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
-  function place(x: number, y: number) {
-    const r = tray.getBoundingClientRect();
-    const nx = clamp(x, 4, innerWidth - r.width - 4);
-    const ny = clamp(y, 4, innerHeight - r.height - 4);
-    Object.assign(tray.style, { left: `${nx}px`, top: `${ny}px`, right: 'auto', bottom: 'auto' });
-    return { x: nx, y: ny };
-  }
-  const saved = (() => {
-    try {
-      const v = JSON.parse(localStorage.getItem(POS_KEY) ?? 'null');
-      return v && typeof v.x === 'number' && typeof v.y === 'number' ? (v as { x: number; y: number }) : null;
-    } catch {
-      return null;
+    } else if (e.key === 'Escape' && !popover) {
+      if (panel) setPanel(null);
+      else if (picking) setPicking(false);
     }
-  })();
-  let pos = saved;
-  if (pos) requestAnimationFrame(() => (pos = place(pos!.x, pos!.y)));
-  grip.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    const r = tray.getBoundingClientRect();
-    const dx = e.clientX - r.left;
-    const dy = e.clientY - r.top;
-    grip.setPointerCapture(e.pointerId);
-    tray.classList.add('dragging');
-    const move = (m: PointerEvent) => (pos = place(m.clientX - dx, m.clientY - dy));
-    const up = () => {
-      grip.removeEventListener('pointermove', move);
-      grip.removeEventListener('pointerup', up);
-      tray.classList.remove('dragging');
-      if (pos) localStorage.setItem(POS_KEY, JSON.stringify(pos));
-    };
-    grip.addEventListener('pointermove', move);
-    grip.addEventListener('pointerup', up);
-  });
-  grip.addEventListener('dblclick', () => {
-    pos = null;
-    localStorage.removeItem(POS_KEY);
-    Object.assign(tray.style, { left: '', top: '', right: '', bottom: '' });
-  });
-  addEventListener('resize', () => pos && (pos = place(pos.x, pos.y)));
+  };
 
   document.addEventListener('mousemove', onMove, true);
   document.addEventListener('mousedown', swallow, true);
@@ -309,15 +442,27 @@ export function start(options: StartOptions) {
   addEventListener('scroll', placePins, true);
   addEventListener('resize', placePins);
 
+  for (const box of root.querySelectorAll<HTMLInputElement>('[data-setting]')) {
+    const key = box.dataset.setting as keyof Settings;
+    box.checked = settings[key];
+    box.addEventListener('change', () => {
+      settings[key] = box.checked;
+      saveJson(KEY.settings, settings);
+    });
+  }
+
   root.addEventListener('click', (e) => {
     const act = (e.target as HTMLElement).closest('[data-act]')?.getAttribute('data-act');
     if (act === 'pick') setPicking(!picking);
     else if (act === 'send') void send();
+    else if (act === 'help') setPanel('help');
+    else if (act === 'settings') setPanel('settings');
+    else if (act === 'reset-position') resetPosition();
     else if (act === 'clear') {
       collector.clear();
       elements.clear();
       closePopover();
-      msgEl.textContent = '';
+      say('');
       render();
     }
   });

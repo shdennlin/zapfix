@@ -32,7 +32,7 @@ export function pickNotes(options: PickNotesOptions = {}): Plugin {
     load(id) {
       if (id !== RESOLVED) return null;
       const client = readFileSync(fileURLToPath(new URL('../client.js', import.meta.url)), 'utf8');
-      return `${client}\nstart(${JSON.stringify({ endpoint: ENDPOINT, toggleCode: options.toggleCode ?? 'KeyP' })});\n`;
+      return `${client}\nstart(${JSON.stringify({ endpoint: ENDPOINT, toggleCode: options.toggleCode ?? 'KeyP', dir })});\n`;
     },
     transformIndexHtml() {
       // An inline `import 'virtual:…'` would reach the browser as written; a src is served by Vite.

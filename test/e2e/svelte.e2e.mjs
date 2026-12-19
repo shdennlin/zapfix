@@ -23,38 +23,73 @@ try {
   const tray = page.locator('[data-pick-notes] >> .tray');
   assert.equal(await tray.locator('[data-act="send"]').isDisabled(), true, 'nothing to send yet');
 
-  // The tray can be dragged by its grip, stays inside the window, survives a reload, and resets on a double click.
-  const bar = () => page.locator('[data-pick-notes] >> .bar').boundingBox();
-  const grip = page.locator('[data-pick-notes] >> .grip');
-  const home = await bar();
-  const g = await grip.boundingBox();
-  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  // The round button: a click opens the dock, a drag moves it (and does not open it), the place is kept
+  // across a reload, stays inside the window, and a double click puts it back.
+  const fab = page.locator('[data-pick-notes] >> .fab');
+  const at = () => fab.boundingBox();
+  const expanded = () => fab.getAttribute('aria-expanded');
+  assert.equal(await expanded(), 'false', 'starts folded');
+  await fab.click();
+  assert.equal(await expanded(), 'true', 'a click opens the dock');
+  await fab.click();
+  assert.equal(await expanded(), 'false', 'and closes it');
+  const home = await at();
+  await page.mouse.move(home.x + home.width / 2, home.y + home.height / 2);
   await page.mouse.down();
-  await page.mouse.move(g.x + g.width / 2 - 300, g.y + g.height / 2 - 200, { steps: 6 });
+  await page.mouse.move(home.x + home.width / 2 - 300, home.y + home.height / 2 - 200, { steps: 6 });
   await page.mouse.up();
-  const moved = await bar();
+  const moved = await at();
   assert.ok(Math.abs(moved.x - (home.x - 300)) < 3 && Math.abs(moved.y - (home.y - 200)) < 3, `moved by the drag: ${JSON.stringify([home, moved])}`);
+  assert.equal(await expanded(), 'false', 'a drag does not open the dock');
   await page.reload();
   await page.waitForSelector('[data-pick-notes]', { state: 'attached' });
   await page.waitForTimeout(200);
-  const again = await bar();
+  const again = await at();
   assert.ok(Math.abs(again.x - moved.x) < 3 && Math.abs(again.y - moved.y) < 3, 'position kept after a reload');
-  const g2 = await grip.boundingBox();
-  await page.mouse.move(g2.x + 4, g2.y + 4);
+  const g2 = await at();
+  await page.mouse.move(g2.x + g2.width / 2, g2.y + g2.height / 2);
   await page.mouse.down();
   await page.mouse.move(-500, -500, { steps: 4 });
   await page.mouse.up();
-  const edge = await bar();
+  const edge = await at();
   assert.ok(edge.x >= 0 && edge.y >= 0, `kept inside the window: ${JSON.stringify(edge)}`);
-  await page.locator('[data-pick-notes] >> .grip').dblclick();
-  const back = await bar();
+  await fab.dblclick();
+  const back = await at();
   assert.ok(Math.abs(back.x - home.x) < 3 && Math.abs(back.y - home.y) < 3, 'double click goes back to the corner');
-  await page.locator('[data-pick-notes] >> .tray').screenshot({ path: process.env.PN_SHOT ?? '/tmp/pick-notes-tray.png' });
+
+  const shots = process.env.PN_SHOTS;
+  const shot = async (name) => shots && (await page.screenshot({ path: `${shots}/${name}.png`, clip: { x: 600, y: 360, width: 400, height: 340 } }));
+  await shot('1-folded');
+  // Help and Settings.
+  await fab.click();
+  await shot('2-dock');
+  const sr = (sel) => page.locator(`[data-pick-notes] >> ${sel}`);
+  await sr('[data-act="help"]').click();
+  assert.match(await sr('[data-panel="help"]').textContent(), /Start or stop picking/);
+  await shot('3-help');
+  assert.equal(await sr('[data-act="help"]').getAttribute('aria-expanded'), 'true');
+  await sr('[data-act="settings"]').click();
+  assert.equal(await sr('[data-panel="help"]').isVisible(), false, 'one panel at a time');
+  assert.match(await sr('[data-panel="settings"]').textContent(), /\.pick-notes\/inbox\.md/);
+  await shot('4-settings');
+  const copyBox = sr('[data-setting="copyPrompt"]');
+  assert.equal(await copyBox.isChecked(), true, 'copying the sentence is on by default');
+  await copyBox.uncheck();
+  await page.reload();
+  await page.waitForSelector('[data-pick-notes]', { state: 'attached' });
+  await sr('[data-act="settings"]').click();
+  assert.equal(await sr('[data-setting="copyPrompt"]').isChecked(), false, 'a setting is kept after a reload');
+  await sr('[data-setting="copyPrompt"]').check();
+  await page.keyboard.press('Escape');
+  assert.equal(await sr('[data-panel="settings"]').isVisible(), false, 'Escape closes the panel');
 
   await page.keyboard.press('Alt+KeyP');
   await page.hover('[data-testid="card"] h2');
-  const label = await page.locator('[data-pick-notes] >> .tag').textContent();
-  assert.match(label, /Card\.svelte:\d+/, `hover label names the component file and line, got ${label}`);
+  const label = await page.locator('[data-pick-notes] >> .card .file').textContent();
+  assert.match(label, /Card\.svelte:\d+/, `hover card names the component file and line, got ${label}`);
+  assert.equal(await page.locator('[data-pick-notes] >> .card .name').textContent(), 'Card.svelte');
+  if (process.env.PN_SHOTS) await page.screenshot({ path: `${process.env.PN_SHOTS}/5-card.png`, clip: { x: 0, y: 0, width: 600, height: 300 } });
+  assert.match(await page.locator('[data-pick-notes] >> .card .meta').textContent(), /^h2 · \d+×\d+$/);
 
   // Note 1: the card heading.
   await page.click('[data-testid="card"] h2');

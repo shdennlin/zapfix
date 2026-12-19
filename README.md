@@ -2,7 +2,8 @@
 
 Pick elements on your dev page, write a short note on each, and send them all at once to your AI coding assistant.
 
-1. Press **Alt+P** (or the Pick button). Hover an element: its source file and line show in a label.
+0. A round button floats in the corner of the page (click: open or fold · drag: move · double-click: back to the corner). It also holds **Help** (shortcuts) and **Settings** (copy the sentence after sending, keep the notes, fold after sending, reset position).
+1. Press **Alt+P** (or the crosshair button). Hover an element: a small card shows its component, source file and line, and its size.
 2. Click it, type what should change, press **⌘/Ctrl+Enter**. A numbered pin stays on the element. Repeat.
 3. Press **Alt+Enter** (or Send). The batch is written to `.pick-notes/inbox.json` and `inbox.md`, and a sentence to paste into your AI chat is copied to the clipboard.
 
