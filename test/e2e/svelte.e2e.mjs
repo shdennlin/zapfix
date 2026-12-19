@@ -92,6 +92,26 @@ try {
   if (process.env.PN_SHOTS) await page.screenshot({ path: `${process.env.PN_SHOTS}/5-card.png`, clip: { x: 0, y: 0, width: 600, height: 300 } });
   assert.match(await page.locator('[data-pick-notes] >> .card .meta').textContent(), /^h2 · \d+×\d+$/);
 
+  // The page's own widgets must not see the pointer in pick mode (menus open on pointerdown) ...
+  await page.click('.go');
+  assert.equal(await page.evaluate(() => window.__pointerdown ?? false), false, 'the page got no pointerdown while picking');
+  // ... and the note box stays above a page layer with a huge z-index.
+  const covered = await page.evaluate(() => {
+    const host = document.querySelector('[data-pick-notes]');
+    const area = host.shadowRoot.querySelector('textarea');
+    const r = area.getBoundingClientRect();
+    // elementFromPoint skips layers with pointer-events: none, so let the cover take the pointer for the check.
+    const cover = document.querySelector('.cover');
+    cover.style.pointerEvents = 'auto';
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    cover.style.pointerEvents = 'none';
+    return top !== host;
+  });
+  assert.equal(covered, false, 'the note box is not hidden behind a z-index: 9999 layer');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('[data-pick-notes] >> textarea').count(), 0, 'Escape closes the note box');
+  await page.hover('[data-testid="card"] h2');
+
   // Note 1: the card heading.
   await page.click('[data-testid="card"] h2');
   await page.locator('[data-pick-notes] >> textarea').fill('Make this heading smaller');

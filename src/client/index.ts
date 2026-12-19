@@ -103,6 +103,9 @@ export function start(options: StartOptions) {
 
   const host = document.createElement('div');
   host.setAttribute(HOST_ATTR, '');
+  // Above everything the page can draw: the page's own dropdowns and dialogs use z-index values far
+  // beyond the few the picker needs. The host is a zero-size fixed box, so it covers nothing itself.
+  host.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style>
     <div class="hl"></div><div class="card"><div class="name"></div><div class="file"></div><div class="meta"></div></div><div class="pins"></div>
@@ -435,6 +438,9 @@ export function start(options: StartOptions) {
   };
 
   document.addEventListener('mousemove', onMove, true);
+  // pointer events too: many widgets (menus, dropdowns) open on pointerdown, before any click.
+  document.addEventListener('pointerdown', swallow, true);
+  document.addEventListener('pointerup', swallow, true);
   document.addEventListener('mousedown', swallow, true);
   document.addEventListener('mouseup', swallow, true);
   document.addEventListener('click', onClick, true);
