@@ -54,6 +54,10 @@ cp -R skills/pick <project>/.claude/skills/pick # for one project
 
 Not yet: asking you to accept or reject a fixed note on the page, `/pick retry`, an MCP server, a Codex version.
 
+## Dialogs and popovers
+
+A native `<dialog>` opened with `showModal()` lives in the browser's top layer, above every `z-index`, and makes the rest of the page inert. The picker lives in the top layer too, moves into the open modal dialog (so it can be used there) and back out when it closes, and is raised again when a `[popover]` opens after it. Escape, when the picker uses it, does not also close your dialog.
+
 ## Safety
 
 The receiving endpoint exists only in the dev server, answers only requests addressed to `localhost`/`127.0.0.1`/`[::1]`, caps the body at 256 KB and 100 notes, and writes only under `dir`, whose `.gitignore` is `*`.

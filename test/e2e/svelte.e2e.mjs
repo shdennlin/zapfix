@@ -147,6 +147,49 @@ try {
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'and did not');
   await page.hover('[data-testid="card"] h2');
 
+  // A native modal dialog lives in the browser's top layer, above every z-index, and the page behind it is inert.
+  // The picker must be above it and usable inside it.
+  const hostIsTopAt = (sel) =>
+    page.evaluate((s) => {
+      const host = document.querySelector('[data-pick-notes]');
+      const el = host.shadowRoot.querySelector(s);
+      const was = el.style.pointerEvents;
+      el.style.pointerEvents = 'auto'; // elementFromPoint skips layers with pointer-events: none (the hover card)
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      el.style.pointerEvents = was;
+      return top === host;
+    }, sel);
+  await page.evaluate(() => document.getElementById('dlg').showModal());
+  await page.waitForFunction(() => document.querySelector('[data-pick-notes]').parentElement === document.getElementById('dlg'));
+  await page.hover('.in-dialog');
+  assert.equal(await hostIsTopAt('.card'), true, 'the hover card is above the modal dialog');
+  assert.equal(await hostIsTopAt('.fab'), true, 'and so is the round button');
+  assert.match(await page.locator('[data-pick-notes] >> .card .file').textContent(), /App\.svelte:\d+/);
+  await page.click('.in-dialog');
+  const dlgArea = page.locator('[data-pick-notes] >> textarea');
+  await dlgArea.fill('Inside the dialog');
+  assert.equal(await dlgArea.inputValue(), 'Inside the dialog', 'the note box takes typing while a modal dialog is open');
+  assert.equal(await hostIsTopAt('.pop'), true, 'the note box is above the dialog');
+  await page.keyboard.press('Escape');
+  assert.equal(await dlgArea.count(), 0, 'Escape closed the note box');
+  assert.equal(await page.evaluate(() => document.getElementById('dlg').open), true, 'and left the dialog open');
+  await page.click('.in-dialog');
+  await dlgArea.fill('A note on the dialog');
+  await page.keyboard.press('Control+Enter');
+  assert.equal(await page.locator('[data-pick-notes] >> .pin').count(), 1, 'a note was added inside the dialog');
+  await page.evaluate(() => document.getElementById('dlg').close());
+  await page.waitForFunction(() => document.querySelector('[data-pick-notes]').parentElement === document.documentElement);
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  assert.equal(await page.locator('[data-pick-notes] >> .pin').count(), 0, 'no pin in the corner for an element that is hidden now');
+  await page.locator('[data-pick-notes] >> [data-act="clear"]').click();
+  // A [popover] opened after the picker must not cover it either.
+  await page.evaluate(() => document.getElementById('pop').showPopover());
+  await page.waitForTimeout(150);
+  assert.equal(await hostIsTopAt('.fab'), true, 'the round button is above a popover opened after it');
+  await page.evaluate(() => document.getElementById('pop').hidePopover());
+  await page.hover('[data-testid="card"] h2');
+
   // Note 1: the card heading.
   // Chosen with the keyboard: up to the card and back down to the heading, then Enter.
   await page.hover('[data-testid="card"] h2');

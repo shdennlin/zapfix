@@ -111,7 +111,12 @@ export function start(options: StartOptions) {
   host.setAttribute(HOST_ATTR, '');
   // Above everything the page can draw: the page's own dropdowns and dialogs use z-index values far
   // beyond the few the picker needs. The host is a zero-size fixed box, so it covers nothing itself.
-  host.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;';
+  host.style.cssText =
+    'position:fixed;inset:auto;top:0;left:0;width:0;height:0;margin:0;padding:0;border:0;overflow:visible;background:transparent;z-index:2147483647;';
+  // A native <dialog> opened with showModal() and any [popover] live in the browser's top layer, above every
+  // z-index, and a modal dialog makes the rest of the page inert. So the picker is in the top layer too, and
+  // while a modal dialog is open it lives inside that dialog (see placeHost).
+  host.setAttribute('popover', 'manual');
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style>
     <div class="hl"></div><div class="card"><div class="name"></div><div class="file"></div><div class="meta"></div></div><div class="pins"></div>
@@ -156,6 +161,33 @@ export function start(options: StartOptions) {
       </div>
     </div>`;
   document.documentElement.appendChild(host);
+  const canPopover = typeof host.showPopover === 'function';
+  const modalDialog = () => [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((d) => d.matches(':modal')).pop() ?? null;
+  function placeHost() {
+    const parent: Element = modalDialog() ?? document.documentElement;
+    if (host.parentElement !== parent) parent.appendChild(host);
+    if (canPopover) {
+      try {
+        if (host.matches(':popover-open')) host.hidePopover();
+        host.showPopover(); // the last one shown is the topmost of the top layer
+      } catch {
+        /* not connected yet, or the browser refuses: the z-index above still works for ordinary pages */
+      }
+    }
+    // A dialog with a transform would carry the fixed box away from the window's corner: undo that.
+    host.style.transform = '';
+    const r = host.getBoundingClientRect();
+    if (r.left || r.top) host.style.transform = `translate(${-r.left}px,${-r.top}px)`;
+  }
+  let placing = 0;
+  const schedulePlace = () => {
+    cancelAnimationFrame(placing);
+    placing = requestAnimationFrame(placeHost);
+  };
+  placeHost();
+  new MutationObserver(schedulePlace).observe(document, { subtree: true, attributes: true, attributeFilter: ['open'] });
+  document.addEventListener('toggle', schedulePlace, true); // a [popover] opened after us
+  document.addEventListener('close', schedulePlace, true); // a dialog closed
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector(sel) as T;
   const hl = $('.hl');
@@ -225,6 +257,7 @@ export function start(options: StartOptions) {
       const el = elements.get(note.id);
       if (!el || !el.isConnected) continue;
       const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue; // hidden now (a closed dialog, say): no pin in the corner
       const b = document.createElement('button');
       b.className = 'pin';
       b.textContent = String(note.id);
@@ -356,7 +389,10 @@ export function start(options: StartOptions) {
       } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         save();
-      } else if (e.key === 'Escape') closePopover();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closePopover();
+      }
     });
     root.appendChild(pop);
     popover = pop;
@@ -537,8 +573,14 @@ export function start(options: StartOptions) {
       e.preventDefault();
       void send();
     } else if (e.key === 'Escape' && !popover) {
-      if (panel) setPanel(null);
-      else if (picking) setPicking(false);
+      // Taken by the picker: it must not also close the page's own dialog.
+      if (panel) {
+        e.preventDefault();
+        setPanel(null);
+      } else if (picking) {
+        e.preventDefault();
+        setPicking(false);
+      }
     }
   };
 
