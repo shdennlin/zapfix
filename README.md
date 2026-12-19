@@ -5,6 +5,7 @@ Pick elements on your dev page, write a short note on each, and send them all at
 0. A round button floats in the corner of the page (click: open or fold · drag: move · double-click: back to the corner). It also holds **Help** (shortcuts) and **Settings** (copy the sentence after sending, keep the notes, fold after sending, reset position).
 1. Press **Alt+P** (or the crosshair button). Hover an element: a small card shows its component, source file and line, and its size.
 1b. Not the element you meant? While picking, **↑** goes to the parent, **↓** back down (to where you came from, else the first child), **←/→** to the previous/next sibling, and **Enter** selects the highlighted one. Elements with no box are walked through, the keys never scroll the page, and a little mouse shake does not undo your choice.
+1c. Above the note box the path to the element is shown (`body › main › section.card › h2`). Click a layer, or press **Alt+↑ / Alt+↓** in the note box, to make that layer the target instead; the layers you went up from stay in the list so you can go back down. (A note that already exists keeps its target.)
 2. Click it, type what should change, press **⌘/Ctrl+Enter**. A numbered pin stays on the element. Repeat.
 3. Press **Alt+Enter** (or Send). The batch is written to `.pick-notes/inbox.json` and `inbox.md`, and a sentence to paste into your AI chat is copied to the clipboard.
 

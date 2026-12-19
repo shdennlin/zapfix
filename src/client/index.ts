@@ -1,6 +1,6 @@
 import { createCollector } from '../core/batch.js';
 import { describeElement } from '../core/describe.js';
-import { step, type Direction } from '../core/navigate.js';
+import { breadcrumb, jumpTo, step, visibleWindow, type Direction, type NavState } from '../core/navigate.js';
 import { resolveSource, sourceLabel } from '../core/resolve.js';
 import type { Batch } from '../types.js';
 
@@ -37,6 +37,11 @@ kbd { font: 11px ui-monospace, monospace; background: #1d2535; border: 1px solid
 .pin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #4c8dff; color: #fff; font-weight: 700; text-align: center; line-height: 20px; cursor: pointer; z-index: 3; border: 0; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .pop { position: fixed; z-index: 4; width: 280px; background: #1b212b; color: #e8ecf2; border: 1px solid #414a59; border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 .pop .where { color: #98a1ae; font-family: ui-monospace, monospace; margin-bottom: 6px; word-break: break-all; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 2px; margin-bottom: 6px; }
+.crumb { background: none; border: 1px solid transparent; border-radius: 5px; color: #98a1ae; font: 11px ui-monospace, monospace; padding: 1px 5px; cursor: pointer; }
+.crumb:hover { color: #e8ecf2; background: #1d2535; }
+.crumb[aria-current="true"] { color: #fff; background: #25417a; border-color: #4c8dff; }
+.crumbs .sep, .crumbs .dots { color: #5f6876; font: 11px ui-monospace, monospace; }
 .pop textarea { width: 100%; height: 64px; resize: vertical; background: #0e1117; color: inherit; border: 1px solid #414a59; border-radius: 6px; padding: 6px; }
 .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 button.b { background: #232a36; color: #e8ecf2; border: 1px solid #414a59; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
@@ -118,6 +123,7 @@ export function start(options: StartOptions) {
           <span><kbd>Alt</kbd>+<kbd>${hotkey}</kbd></span><span>Start or stop picking</span>
           <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span><span>While picking: parent, child, previous, next element</span>
           <span><kbd>Enter</kbd></span><span>While picking: select the highlighted element</span>
+          <span><kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></span><span>In the note box: parent or child layer (or click a layer above it)</span>
           <span><kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd></span><span>Add the note</span>
           <span><kbd>Alt</kbd>+<kbd>Enter</kbd></span><span>Send all notes</span>
           <span><kbd>Esc</kbd></span><span>Stop picking or close</span>
@@ -250,30 +256,80 @@ export function start(options: StartOptions) {
   function closePopover() {
     popover?.remove();
     popover = null;
+    if (!picking) hl.style.display = 'none';
   }
 
   function openPopover(el: Element, id: number | null) {
     closePopover();
     const note = id === null ? null : (collector.list().find((n) => n.id === id) ?? null);
-    const source = resolveSource(el);
-    const where = sourceLabel(source) ?? describeElement(el).selector;
     const r = el.getBoundingClientRect();
+    // For a new note the target can still be changed: it is `nav.current` until the note is added.
+    let nav: NavState = { current: el, trail: [] };
     const pop = document.createElement('div');
     pop.className = 'pop';
-    pop.innerHTML = `<div class="where"></div><textarea placeholder="What should change here?"></textarea>
+    pop.innerHTML = `${id === null ? '<div class="crumbs" role="group" aria-label="Choose another layer"></div>' : ''}<div class="where"></div><textarea placeholder="What should change here?"></textarea>
       <div class="row">${note ? '<button class="b" data-act="remove">Remove</button>' : ''}
       <button class="b" data-act="cancel">Cancel</button><button class="b primary" data-act="save">${note ? 'Save' : 'Add'} ⌘↵</button></div>`;
-    (pop.querySelector('.where') as HTMLElement).textContent = where;
+    const whereEl = pop.querySelector('.where') as HTMLElement;
+    const crumbsEl = pop.querySelector('.crumbs') as HTMLElement | null;
     const area = pop.querySelector('textarea') as HTMLTextAreaElement;
     area.value = note?.text ?? '';
+
+    const refresh = () => {
+      const target = nav.current;
+      whereEl.textContent = sourceLabel(resolveSource(target)) ?? describeElement(target).selector;
+      const b = target.getBoundingClientRect();
+      Object.assign(hl.style, { display: 'block', left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
+      if (!crumbsEl) return;
+      const { crumbs, selected } = breadcrumb(nav, { ignore: ours });
+      const win = visibleWindow(crumbs.length, selected, 6);
+      crumbsEl.textContent = '';
+      const dots = () => {
+        const d = document.createElement('span');
+        d.className = 'dots';
+        d.textContent = '…';
+        crumbsEl.appendChild(d);
+      };
+      const sep = () => {
+        const x = document.createElement('span');
+        x.className = 'sep';
+        x.textContent = '›';
+        crumbsEl.appendChild(x);
+      };
+      if (win.start > 0) {
+        dots();
+        sep();
+      }
+      for (let i = win.start; i < win.end; i++) {
+        if (i > win.start) sep();
+        const btn = document.createElement('button');
+        btn.className = 'crumb';
+        btn.textContent = crumbs[i].label;
+        btn.title = describeElement(crumbs[i].el).selector;
+        if (i === selected) btn.setAttribute('aria-current', 'true');
+        btn.addEventListener('click', () => {
+          nav = jumpTo(crumbs, i);
+          refresh();
+          area.focus();
+        });
+        crumbsEl.appendChild(btn);
+      }
+      if (win.end < crumbs.length) {
+        sep();
+        dots();
+      }
+    };
+    refresh();
+
     pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 296))}px`;
-    pop.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - 170))}px`;
+    pop.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - 200))}px`;
     const save = () => {
       const text = area.value.trim();
       if (!text) return;
       if (id === null) {
-        const added = collector.add(text, source, describeElement(el));
-        elements.set(added.id, el);
+        const target = nav.current;
+        const added = collector.add(text, resolveSource(target), describeElement(target));
+        elements.set(added.id, target);
       } else collector.update(id, text);
       closePopover();
       say('');
@@ -293,7 +349,11 @@ export function start(options: StartOptions) {
     });
     pop.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      if (id === null && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        nav = step(nav, e.key === 'ArrowUp' ? 'up' : 'down', { ignore: ours });
+        refresh();
+      } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         save();
       } else if (e.key === 'Escape') closePopover();

@@ -160,6 +160,33 @@ try {
   await key('ArrowLeft');
   await page.keyboard.type('X');
   assert.equal(await area.inputValue(), 'abXc', 'arrows move the caret in the note box');
+
+  // The layers above the note box: the path down to the element. A click, or Alt+Up and Alt+Down, changes the target.
+  const crumbs = () => page.locator('[data-pick-notes] >> .crumb').allTextContents();
+  const chosen = () => page.locator('[data-pick-notes] >> .crumb[aria-current="true"]').textContent();
+  const where = () => page.locator('[data-pick-notes] >> .where').textContent();
+  const LAYERS = ['body', 'div#app', 'main', 'section.card', 'h2'];
+  assert.deepEqual(await crumbs(), LAYERS);
+  assert.equal(await chosen(), 'h2');
+  assert.match(await where(), /Card\.svelte:5/, 'Enter had chosen the heading');
+  await page.locator('[data-pick-notes] >> .crumb', { hasText: 'section.card' }).click();
+  assert.match(await where(), /Card\.svelte:4/, 'a click on a layer changes the target');
+  assert.equal(await chosen(), 'section.card');
+  assert.deepEqual(await crumbs(), LAYERS, 'the layer below stays in the list');
+  const sec = await page.locator('[data-testid="card"]').boundingBox();
+  const hb = await page.locator('[data-pick-notes] >> .hl').boundingBox();
+  assert.ok(Math.abs(hb.x - sec.x) < 2 && Math.abs(hb.width - sec.width) < 2 && Math.abs(hb.height - sec.height) < 2, 'the box follows the target');
+  await key('Alt+ArrowUp');
+  assert.equal(await chosen(), 'main', 'Alt+Up: the parent layer');
+  await key('Alt+ArrowDown');
+  assert.equal(await chosen(), 'section.card', 'Alt+Down: back to the layer below');
+  await key('Alt+ArrowDown');
+  assert.equal(await chosen(), 'h2');
+  await key('Alt+ArrowDown');
+  assert.equal(await chosen(), 'h2', 'nothing below the heading');
+  assert.equal(await area.inputValue(), 'abXc', 'the text was not touched');
+  // Note 1 is about the whole card: choose that layer before the note is added.
+  await page.locator('[data-pick-notes] >> .crumb', { hasText: 'section.card' }).click();
   await page.locator('[data-pick-notes] >> textarea').fill('Make this heading smaller');
   await page.keyboard.press('Meta+Enter');
   // Note 2: a plain element in App.svelte.
@@ -168,6 +195,12 @@ try {
   await page.keyboard.press('Control+Enter');
 
   assert.equal(await page.locator('[data-pick-notes] >> .pin').count(), 2, 'two pins');
+  // An existing note can be edited or removed, but its target is already set: no layers to choose.
+  await page.locator('[data-pick-notes] >> .pin').first().click();
+  assert.equal(await page.locator('[data-pick-notes] >> textarea').count(), 1);
+  assert.equal(await page.locator('[data-pick-notes] >> .crumbs').count(), 0, 'no layers for a note that exists');
+  assert.equal(await page.locator('[data-pick-notes] >> [data-act="remove"]').count(), 1);
+  await page.keyboard.press('Escape');
   assert.match(await tray.textContent(), /Send 2/);
 
   await tray.locator('[data-act="send"]').click();
@@ -180,7 +213,8 @@ try {
   assert.equal(a.source.framework, 'svelte');
   assert.match(a.source.file, /Card\.svelte$/);
   assert.equal(typeof a.source.line, 'number');
-  assert.equal(a.target.tag, 'h2');
+  assert.equal(a.target.tag, 'section', 'the note keeps the layer chosen in the breadcrumb, not the one that was first picked');
+  assert.equal(a.source.line, 4);
   assert.equal(b.text, 'Add a subtitle under the title');
   assert.match(b.source.file, /App\.svelte$/);
   assert.equal(b.target.selector, '#title');
