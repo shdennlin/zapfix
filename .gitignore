@@ -2,3 +2,4 @@ node_modules
 dist
 .pick-notes
 test/.tmp-*
+test/frameworks/*/.tmp-*

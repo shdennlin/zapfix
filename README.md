@@ -25,6 +25,17 @@ export default { plugins: [pickNotes() /* , sveltekit() or react() */] };
 
 Options: `dir` (default `.pick-notes`), `toggleCode` (default `KeyP`, with Alt).
 
+## Versions
+
+It needs Vite: the picker comes in through a Vite plugin, so a page served by something else cannot use it.
+
+| Vite | Pick, write and send | Hold page updates while you pick or write |
+| --- | --- | --- |
+| 6.3 and later, 7, 8 | yes | yes |
+| 5, 6.0 to 6.2 | yes | no: the page updates as always, your notes are kept |
+
+Tested with Vite 5.4, 6.2, 6.4 and 8.4, and tried by hand with 7.3. How exactly a note names the source depends on the framework, see below.
+
 ## What a note holds
 
 The text you wrote, the element's source (`file:line:column` and the component chain where the framework's dev build says so), its test id and selector, class names, text, and box.
@@ -32,9 +43,9 @@ The text you wrote, the element's source (`file:line:column` and the component c
 | Framework | Source |
 | --- | --- |
 | Svelte 5 | file, line, column, component chain (`__svelte_meta`) |
-| React ≤ 18 | file, line (`_debugSource`), component chain |
+| React ≤ 18 | file, line, column (`_debugSource`), component chain |
 | React 19 | component chain only (React removed `_debugSource`) |
-| Vue 3 | single-file component, component chain |
+| Vue 3 | file (the single-file component, no line), component chain |
 | anything else | test id, selector, text, box |
 
 ## Follow the notes (v2): state, CLI and the /pick skill
@@ -81,3 +92,5 @@ The receiving endpoint exists only in the dev server, answers only requests addr
 ## Develop
 
 `bunx vitest run` (unit, CLI, skill); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
+
+`bun run e2e:frameworks` does the same steps with React 19, React 18, Vue and plain JavaScript, and checks how exactly each one names the source (the table above); on Vite 5.4 and 6.2 it checks that holding updates is left out. One or some of them: `bun run e2e:frameworks react19 vue` (`react19`, `react18`, `vue`, `js`, `vite54`, `vite62`). They live in `test/frameworks` with a `package.json` and lockfile of their own, installed by that command.
