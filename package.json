@@ -18,7 +18,7 @@
     "build": "tsc -p tsconfig.build.json && bun build src/client/index.ts --outfile dist/client.js --target browser --format esm",
     "test": "vitest run",
     "check": "tsc --noEmit",
-    "e2e": "bun run build && node test/e2e/svelte.e2e.mjs"
+    "e2e": "bun run build && node test/e2e/svelte.e2e.mjs && node test/e2e/draft.e2e.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "5.1.1",

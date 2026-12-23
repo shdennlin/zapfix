@@ -1,8 +1,9 @@
 import { createCollector } from '../core/batch.js';
 import { describeElement } from '../core/describe.js';
+import { locate, parseDraft, type Draft, type OpenNote } from '../core/draft.js';
 import { breadcrumb, jumpTo, step, visibleWindow, type Direction, type NavState } from '../core/navigate.js';
 import { resolveSource, sourceLabel } from '../core/resolve.js';
-import type { Batch } from '../types.js';
+import type { Batch, Note } from '../types.js';
 
 export interface StartOptions {
   endpoint: string;
@@ -23,6 +24,8 @@ interface Settings {
 
 const HOST_ATTR = 'data-pick-notes';
 const KEY = { settings: 'pick-notes:settings', open: 'pick-notes:open', position: 'pick-notes:position' };
+// Per tab, and gone with it: what was not sent yet.
+const DRAFT_KEY = 'pick-notes:draft';
 const DEFAULTS: Settings = { copyPrompt: true, keepNotes: false, collapseAfterSend: false };
 
 const CSS = `
@@ -71,7 +74,16 @@ button.b:disabled { opacity: .5; cursor: default; }
 .icon[aria-expanded="true"] { background: #1d2535; color: #fff; }
 .send { height: 28px; border-radius: 999px; border: 0; padding: 0 12px; background: #4c8dff; color: #fff; font-weight: 600; cursor: pointer; }
 .send:disabled { background: #232a36; color: #5f6876; cursor: default; }
-.msg { position: absolute; right: 0; bottom: calc(100% + 8px); max-width: 320px; background: #111723; color: #cdd5e1; border: 1px solid #2c3647; border-radius: 8px; padding: 6px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.above { position: absolute; right: 0; bottom: calc(100% + 8px); width: 320px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+.above > * { pointer-events: auto; }
+.lost { list-style: none; margin: 0; padding: 4px; max-height: 40vh; overflow: auto; background: #111723; border: 1px solid #8a6a35; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.lost:empty, .tray:not(.open) .lost, .tray.panel-open .lost { display: none; }
+.lost button { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; width: 100%; text-align: left; background: none; border: 0; border-radius: 5px; padding: 4px 6px; color: #e8ecf2; cursor: pointer; }
+.lost button:hover { background: #1d2535; }
+.lost b { grid-row: span 2; font-weight: 700; color: #f0a54a; }
+.lost .t { overflow-wrap: anywhere; }
+.lost .why { color: #f0a54a; }
+.msg { max-width: 320px; background: #111723; color: #cdd5e1; border: 1px solid #2c3647; border-radius: 8px; padding: 6px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
 .msg:empty, .tray.panel-open .msg { display: none; }
 .panel { position: absolute; right: 0; bottom: calc(100% + 10px); width: 300px; background: #111723; color: #cdd5e1; border: 1px solid #2c3647; border-radius: 12px; padding: 12px 14px; box-shadow: 0 14px 34px rgba(0,0,0,.55); display: none; }
 .panel.show { display: block; }
@@ -99,10 +111,26 @@ const saveJson = (key: string, value: unknown) => {
     /* storage may be blocked; the picker still works for this page load */
   }
 };
+const loadDraft = (): Draft | null => {
+  try {
+    return parseDraft(sessionStorage.getItem(DRAFT_KEY));
+  } catch {
+    return null;
+  }
+};
+const storeDraft = (draft: Draft) => {
+  try {
+    if (draft.notes.length || draft.open) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    else sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* storage may be blocked or full; the notes are still in memory */
+  }
+};
 
 export function start(options: StartOptions) {
   if (document.querySelector(`[${HOST_ATTR}]`)) return;
-  const collector = createCollector();
+  const draft = loadDraft();
+  const collector = createCollector(draft ?? undefined);
   const elements = new Map<number, Element>();
   const settings: Settings = { ...DEFAULTS, ...loadJson<Partial<Settings>>(KEY.settings, {}) };
   const hotkey = options.toggleCode.replace(/^(Key|Digit)/, '');
@@ -120,7 +148,7 @@ export function start(options: StartOptions) {
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style>
     <div class="hl"></div><div class="card"><div class="name"></div><div class="file"></div><div class="meta"></div></div><div class="pins"></div>
-    <div class="tray"><div class="msg" role="status"></div>
+    <div class="tray"><div class="above"><ul class="lost" aria-label="Notes whose element is not on the page"></ul><div class="msg" role="status"></div></div>
       <div class="panel" data-panel="help" role="dialog" aria-label="Help">
         <h3>Pick notes</h3>
         <ol><li>Pick an element on the page.</li><li>Write what should change; add as many as you like.</li><li>Send them all at once, then paste the copied sentence to your AI.</li></ol>
@@ -165,7 +193,8 @@ export function start(options: StartOptions) {
   const modalDialog = () => [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((d) => d.matches(':modal')).pop() ?? null;
   function placeHost() {
     const parent: Element = modalDialog() ?? document.documentElement;
-    if (host.parentElement !== parent) parent.appendChild(host);
+    const moved = host.parentElement !== parent;
+    if (moved) parent.appendChild(host);
     if (canPopover) {
       try {
         if (host.matches(':popover-open')) host.hidePopover();
@@ -174,6 +203,8 @@ export function start(options: StartOptions) {
         /* not connected yet, or the browser refuses: the z-index above still works for ordinary pages */
       }
     }
+    // Moving the host takes the focus away: give it back to the note box, so typing can go on.
+    if (moved) root.querySelector<HTMLTextAreaElement>('.pop textarea')?.focus();
     // A dialog with a transform would carry the fixed box away from the window's corner: undo that.
     host.style.transform = '';
     const r = host.getBoundingClientRect();
@@ -197,6 +228,7 @@ export function start(options: StartOptions) {
   const fab = $<HTMLButtonElement>('.fab');
   const badge = $('.badge');
   const msgEl = $('.msg');
+  const lostEl = $('.lost');
   const pickBtn = $<HTMLButtonElement>('[data-act="pick"]');
   const sendBtn = $<HTMLButtonElement>('.send');
   const clearBtn = $<HTMLButtonElement>('[data-act="clear"]');
@@ -209,6 +241,8 @@ export function start(options: StartOptions) {
   let open = loadJson<boolean>(KEY.open, false);
   let panel: 'help' | 'settings' | null = null;
   let popover: HTMLElement | null = null;
+  // The note box that is open: what to keep of it, and how to give it its element again (null: it is not there).
+  let box: { state: () => OpenNote | null; at: () => Pick<Note, 'target' | 'page'>; target: () => Element | null; attach: (el: Element | null) => void } | null = null;
   // The element picked out at the moment: by the mouse, or moved by the arrow keys. After a key press the
   // choice is kept until the mouse has really moved (a few pixels of shaking must not take it back).
   let hovered: Element | null = null;
@@ -249,26 +283,87 @@ export function start(options: StartOptions) {
     sendBtn.textContent = n ? `Send ${n}` : 'Send';
     badge.textContent = n ? String(n) : '';
     placePins();
+    renderLost();
+    keep();
   }
 
+  function keep() {
+    storeDraft({ version: 1, ...collector.snapshot(), open: box?.state() ?? null });
+  }
+
+  const here = () => location.pathname;
+  const find = (at: Pick<Note, 'target' | 'page'>) => (at.page === undefined || at.page === here() ? locate(at.target, document) : null);
+  const isLost = (note: Note) => !elements.get(note.id)?.isConnected;
+
+  // The page was rendered again (HMR, a reload, a client-side navigation): give the notes their elements back.
+  // It runs on every change of the page, since after a reload the app may render long after the picker started.
+  function reconcile() {
+    let changed = false;
+    for (const note of collector.list()) {
+      if (!isLost(note)) continue;
+      const el = find(note);
+      if (el) {
+        elements.set(note.id, el);
+        collector.retarget(note.id, resolveSource(el), describeElement(el));
+        changed = true;
+      } else if (elements.delete(note.id)) changed = true;
+    }
+    if (box && !box.target()?.isConnected) box.attach(find(box.at()));
+    if (changed) render();
+    else {
+      placePins(); // the layout may have moved
+      renderLost();
+    }
+  }
+
+  let lostShown = '';
+  function renderLost() {
+    const rows = collector.list().filter(isLost).map((n) => ({ id: n.id, text: n.text, why: n.page && n.page !== here() ? `on ${n.page}` : 'not found on the page now' }));
+    const key = JSON.stringify(rows);
+    if (key === lostShown) return;
+    lostShown = key;
+    lostEl.textContent = '';
+    for (const row of rows) {
+      const li = document.createElement('li');
+      li.innerHTML = '<button><b></b><span class="t"></span><span class="why"></span></button>';
+      (li.querySelector('b') as HTMLElement).textContent = String(row.id);
+      (li.querySelector('.t') as HTMLElement).textContent = row.text;
+      (li.querySelector('.why') as HTMLElement).textContent = row.why;
+      li.addEventListener('click', () => openPopover(null, row.id));
+      lostEl.appendChild(li);
+    }
+  }
+
+  const pinOf = new Map<number, HTMLButtonElement>();
   function placePins() {
-    pins.textContent = '';
+    // The buttons are kept, not made again: this runs while the page changes, maybe between a press and its click.
+    const shown = new Set<number>();
     for (const note of collector.list()) {
       const el = elements.get(note.id);
       if (!el || !el.isConnected) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) continue; // hidden now (a closed dialog, say): no pin in the corner
-      const b = document.createElement('button');
-      b.className = 'pin';
-      b.textContent = String(note.id);
+      shown.add(note.id);
+      let b = pinOf.get(note.id);
+      if (!b) {
+        b = document.createElement('button');
+        b.className = 'pin';
+        b.textContent = String(note.id);
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openPopover(elements.get(note.id) ?? null, note.id);
+        });
+        pinOf.set(note.id, b);
+        pins.appendChild(b);
+      }
       b.title = note.text;
       b.style.left = `${r.left}px`;
       b.style.top = `${r.top}px`;
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openPopover(el, note.id);
-      });
-      pins.appendChild(b);
+    }
+    for (const [id, b] of pinOf) {
+      if (shown.has(id)) continue;
+      b.remove();
+      pinOf.delete(id);
     }
   }
 
@@ -289,15 +384,23 @@ export function start(options: StartOptions) {
   function closePopover() {
     popover?.remove();
     popover = null;
+    box = null;
     if (!picking) hl.style.display = 'none';
+    keep();
   }
 
-  function openPopover(el: Element, id: number | null) {
+  /** `el` is null for a note whose element is not on the page; `saved` is a note box from before a reload. */
+  function openPopover(el: Element | null, id: number | null, saved?: OpenNote) {
     closePopover();
     const note = id === null ? null : (collector.list().find((n) => n.id === id) ?? null);
-    const r = el.getBoundingClientRect();
+    // What is known of the element, also while the element itself is away.
+    let facts: Pick<Note, 'source' | 'target' | 'page'> | null = saved ?? note;
+    if (el) facts = { source: resolveSource(el), target: describeElement(el), page: here() };
+    if (!facts) return;
+    let known = facts;
+    const r = el ? el.getBoundingClientRect() : { left: known.target.rect.x, bottom: known.target.rect.y + known.target.rect.height };
     // For a new note the target can still be changed: it is `nav.current` until the note is added.
-    let nav: NavState = { current: el, trail: [] };
+    let nav: NavState | null = el && { current: el, trail: [] };
     const pop = document.createElement('div');
     pop.className = 'pop';
     pop.innerHTML = `${id === null ? '<div class="crumbs" role="group" aria-label="Choose another layer"></div>' : ''}<div class="where"></div><textarea placeholder="What should change here?"></textarea>
@@ -306,11 +409,23 @@ export function start(options: StartOptions) {
     const whereEl = pop.querySelector('.where') as HTMLElement;
     const crumbsEl = pop.querySelector('.crumbs') as HTMLElement | null;
     const area = pop.querySelector('textarea') as HTMLTextAreaElement;
-    area.value = note?.text ?? '';
+    area.value = saved?.text ?? note?.text ?? '';
 
+    const aim = (next: NavState | null) => {
+      nav = next;
+      if (nav) known = { source: resolveSource(nav.current), target: describeElement(nav.current), page: here() };
+      refresh();
+      keep();
+    };
     const refresh = () => {
+      const label = sourceLabel(known.source) ?? known.target.selector;
+      whereEl.textContent = nav ? label : `${label} · not found on the page now`;
+      if (crumbsEl) crumbsEl.textContent = '';
+      if (!nav) {
+        hl.style.display = 'none';
+        return;
+      }
       const target = nav.current;
-      whereEl.textContent = sourceLabel(resolveSource(target)) ?? describeElement(target).selector;
       const b = target.getBoundingClientRect();
       Object.assign(hl.style, { display: 'block', left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
       if (!crumbsEl) return;
@@ -341,8 +456,7 @@ export function start(options: StartOptions) {
         btn.title = describeElement(crumbs[i].el).selector;
         if (i === selected) btn.setAttribute('aria-current', 'true');
         btn.addEventListener('click', () => {
-          nav = jumpTo(crumbs, i);
-          refresh();
+          aim(jumpTo(crumbs, i));
           area.focus();
         });
         crumbsEl.appendChild(btn);
@@ -360,9 +474,8 @@ export function start(options: StartOptions) {
       const text = area.value.trim();
       if (!text) return;
       if (id === null) {
-        const target = nav.current;
-        const added = collector.add(text, resolveSource(target), describeElement(target));
-        elements.set(added.id, target);
+        const added = collector.add(text, known.source, known.target, known.page);
+        if (nav) elements.set(added.id, nav.current);
       } else collector.update(id, text);
       closePopover();
       say('');
@@ -384,8 +497,7 @@ export function start(options: StartOptions) {
       e.stopPropagation();
       if (id === null && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
-        nav = step(nav, e.key === 'ArrowUp' ? 'up' : 'down', { ignore: ours });
-        refresh();
+        if (nav) aim(step(nav, e.key === 'ArrowUp' ? 'up' : 'down', { ignore: ours }));
       } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         save();
@@ -394,8 +506,16 @@ export function start(options: StartOptions) {
         closePopover();
       }
     });
+    area.addEventListener('input', keep);
     root.appendChild(pop);
     popover = pop;
+    box = {
+      // Nothing typed yet, or nothing changed: there is nothing to bring back.
+      state: () => (area.value.trim() && area.value !== note?.text ? { id, text: area.value, ...known } : null),
+      at: () => known,
+      target: () => nav?.current ?? null,
+      attach: (next) => (next || nav) && aim(next && { current: next, trail: [] }),
+    };
     area.focus();
   }
 
@@ -620,4 +740,14 @@ export function start(options: StartOptions) {
     }
   });
   render();
+  if (draft?.open && (draft.open.id === null || collector.list().some((n) => n.id === draft.open?.id))) openPopover(null, draft.open.id, draft.open);
+  reconcile();
+  let pending = 0;
+  new MutationObserver(() => {
+    pending ||= requestAnimationFrame(() => {
+      pending = 0;
+      if (!host.isConnected) placeHost(); // it was inside a dialog that was replaced
+      reconcile();
+    });
+  }).observe(document, { subtree: true, childList: true });
 }

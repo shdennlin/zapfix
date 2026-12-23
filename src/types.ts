@@ -27,6 +27,8 @@ export interface Note {
   text: string;
   source: SourceRef;
   target: Target;
+  /** Path of the page it was written on; a note can outlive a page change until it is sent. */
+  page?: string;
 }
 
 export interface Batch {

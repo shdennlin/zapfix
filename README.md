@@ -9,6 +9,8 @@ Pick elements on your dev page, write a short note on each, and send them all at
 2. Click it, type what should change, press **⌘/Ctrl+Enter**. A numbered pin stays on the element. Repeat.
 3. Press **Alt+Enter** (or Send). The batch is written to `.pick-notes/inbox.json` and `inbox.md`, and a sentence to paste into your AI chat is copied to the clipboard.
 
+Notes you have not sent yet, and the text you are typing, are kept for the tab (`sessionStorage`): they survive a reload and hot updates while your AI edits the code. Each pin finds its element again by selector and text. When the element is gone, or it is not clear which one it is, the note stays in a list above the dock, marked "not found on the page now"; you can still edit and send it.
+
 Dev only: it is injected by a Vite plugin that applies to `vite serve`, never to a build.
 
 ## Use (Vite, SvelteKit, React + Vite)
@@ -64,4 +66,4 @@ The receiving endpoint exists only in the dev server, answers only requests addr
 
 ## Develop
 
-`bunx vitest run` (unit, CLI, skill); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI.
+`bunx vitest run` (unit, CLI, skill); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads and hot updates on a temporary copy of it.
