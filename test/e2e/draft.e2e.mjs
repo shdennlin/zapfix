@@ -17,6 +17,8 @@ try {
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
   page.setDefaultTimeout(8000);
+  // This is about updates that do reach the page; hold.e2e.mjs is about keeping them back.
+  await page.addInitScript(() => localStorage.setItem('pick-notes:settings', JSON.stringify({ holdUpdates: false })));
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   const sr = (sel) => page.locator(`[data-pick-notes] >> ${sel}`);

@@ -1,6 +1,7 @@
 import { createCollector } from '../core/batch.js';
 import { describeElement } from '../core/describe.js';
 import { locate, parseDraft, type Draft, type OpenNote } from '../core/draft.js';
+import { createHold, type Hot } from '../core/hold.js';
 import { breadcrumb, jumpTo, step, visibleWindow, type Direction, type NavState } from '../core/navigate.js';
 import { resolveSource, sourceLabel } from '../core/resolve.js';
 import type { Batch, Note } from '../types.js';
@@ -20,13 +21,15 @@ interface Settings {
   keepNotes: boolean;
   /** Fold the dock back into the round button after a send. */
   collapseAfterSend: boolean;
+  /** Keep Vite's updates back while picking or writing. */
+  holdUpdates: boolean;
 }
 
 const HOST_ATTR = 'data-pick-notes';
 const KEY = { settings: 'pick-notes:settings', open: 'pick-notes:open', position: 'pick-notes:position' };
 // Per tab, and gone with it: what was not sent yet.
 const DRAFT_KEY = 'pick-notes:draft';
-const DEFAULTS: Settings = { copyPrompt: true, keepNotes: false, collapseAfterSend: false };
+const DEFAULTS: Settings = { copyPrompt: true, keepNotes: false, collapseAfterSend: false, holdUpdates: true };
 
 const CSS = `
 :host { all: initial; }
@@ -84,6 +87,9 @@ button.b:disabled { opacity: .5; cursor: default; }
 .lost b { grid-row: span 2; font-weight: 700; color: #f0a54a; }
 .lost .t { overflow-wrap: anywhere; }
 .lost .why { color: #f0a54a; }
+.waiting { display: flex; align-items: center; gap: 8px; max-width: 320px; background: #111723; color: #cdd5e1; border: 1px solid #34507f; border-radius: 8px; padding: 6px 6px 6px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.waiting button { flex: none; }
+.waiting[hidden], .tray.panel-open .waiting { display: none; }
 .msg { max-width: 320px; background: #111723; color: #cdd5e1; border: 1px solid #2c3647; border-radius: 8px; padding: 6px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
 .msg:empty, .tray.panel-open .msg { display: none; }
 .panel { position: absolute; right: 0; bottom: calc(100% + 10px); width: 300px; background: #111723; color: #cdd5e1; border: 1px solid #2c3647; border-radius: 12px; padding: 12px 14px; box-shadow: 0 14px 34px rgba(0,0,0,.55); display: none; }
@@ -128,7 +134,8 @@ const storeDraft = (draft: Draft) => {
   }
 };
 
-export function start(options: StartOptions) {
+/** `hot` is given only when Vite's updates can be kept back (see core/hold.ts). */
+export function start(options: StartOptions, hot?: Hot) {
   if (document.querySelector(`[${HOST_ATTR}]`)) return;
   const draft = loadDraft();
   const collector = createCollector(draft ?? undefined);
@@ -149,7 +156,7 @@ export function start(options: StartOptions) {
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style>
     <div class="hl"></div><div class="card"><div class="name"></div><div class="file"></div><div class="meta"></div></div><div class="pins"></div>
-    <div class="tray"><div class="above"><ul class="lost" aria-label="Notes whose element is not on the page"></ul><div class="msg" role="status"></div></div>
+    <div class="tray"><div class="above"><ul class="lost" aria-label="Notes whose element is not on the page"></ul><div class="waiting" role="status" hidden><span>The page has updates. They are applied when you are done.</span><button class="b" data-act="apply">Apply now</button></div><div class="msg" role="status"></div></div>
       <div class="panel" data-panel="help" role="dialog" aria-label="Help">
         <h3>Pick notes</h3>
         <ol><li>Pick an element on the page.</li><li>Write what should change; add as many as you like.</li><li>Send them all at once, then paste the copied sentence to your AI.</li></ol>
@@ -170,6 +177,7 @@ export function start(options: StartOptions) {
         <label class="opt"><input type="checkbox" data-setting="copyPrompt"><span>Copy the sentence for my AI after sending</span></label>
         <label class="opt"><input type="checkbox" data-setting="keepNotes"><span>Keep the notes after sending</span></label>
         <label class="opt"><input type="checkbox" data-setting="collapseAfterSend"><span>Fold into the round button after sending</span></label>
+        ${hot ? '<label class="opt"><input type="checkbox" data-setting="holdUpdates"><span>Hold page updates while I pick or write</span></label>' : ''}
         <button class="b reset" data-act="reset-position">Reset position</button>
         <p class="note">Notes are written to <b class="dir"></b>/batches</p>
       </div>
@@ -250,6 +258,19 @@ export function start(options: StartOptions) {
   let trail: readonly Element[] = [];
   let lock: { x: number; y: number } | null = null;
   let lastMouse = { x: 0, y: 0 };
+
+  const waitingEl = $('.waiting');
+  const hold = hot && createHold(hot, (waiting) => (waitingEl.hidden = !waiting));
+  let holdPending = false;
+  // Decided once the current step is over: a note box that is replaced by another one must not let updates in between.
+  function syncHold() {
+    if (!hold || holdPending) return;
+    holdPending = true;
+    queueMicrotask(() => {
+      holdPending = false;
+      hold.set(settings.holdUpdates && (picking || popover !== null));
+    });
+  }
 
   const isOurs = (e: Event) => e.composedPath().includes(host);
   const say = (text: string) => {
@@ -382,6 +403,7 @@ export function start(options: StartOptions) {
       lock = null;
     }
     document.documentElement.style.cursor = on ? 'crosshair' : '';
+    syncHold();
     render();
   }
 
@@ -389,6 +411,7 @@ export function start(options: StartOptions) {
     popover?.remove();
     popover = null;
     box = null;
+    syncHold();
     if (!picking) hl.style.display = 'none';
     keep();
   }
@@ -513,6 +536,7 @@ export function start(options: StartOptions) {
     area.addEventListener('input', keep);
     root.appendChild(pop);
     popover = pop;
+    syncHold();
     box = {
       // Nothing typed yet, or nothing changed: there is nothing to bring back.
       state: () => (area.value.trim() && area.value !== note?.text ? { id, text: area.value, ...known } : null),
@@ -564,6 +588,7 @@ export function start(options: StartOptions) {
       }
       const [first, last] = [out.ids[0], out.ids[out.ids.length - 1]];
       say(`Sent ${out.count} as #${first}${last === first ? '' : `–#${last}`} → ${out.path}${copied ? '. Prompt copied: paste it to your AI.' : ''}`);
+      setPicking(false); // done: updates that were held may come
       if (settings.collapseAfterSend) setOpen(false);
     } catch (e) {
       say(`Not sent: ${(e as Error).message}`);
@@ -726,6 +751,7 @@ export function start(options: StartOptions) {
     box.checked = settings[key];
     box.addEventListener('change', () => {
       settings[key] = box.checked;
+      syncHold();
       saveJson(KEY.settings, settings);
     });
   }
@@ -734,6 +760,7 @@ export function start(options: StartOptions) {
     const act = (e.target as HTMLElement).closest('[data-act]')?.getAttribute('data-act');
     if (act === 'pick') setPicking(!picking);
     else if (act === 'send') void send();
+    else if (act === 'apply') hold?.apply();
     else if (act === 'help') setPanel('help');
     else if (act === 'settings') setPanel('settings');
     else if (act === 'reset-position') resetPosition();

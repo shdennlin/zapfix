@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BadBatch, MAX_NOTES, isLocalHost, parseBatch, writeBatch } from '../src/vite/handler.js';
-import { pickNotes } from '../src/vite/index.js';
+import { canHold, pickNotes, startCall } from '../src/vite/index.js';
 import type { Batch, Note } from '../src/types.js';
 
 const note = (id: number): Note => ({
@@ -94,6 +94,25 @@ describe('plugin', () => {
     const kit = plugin.transform('export {}', '/x/node_modules/@sveltejs/kit/src/runtime/client/entry.js?v=1');
     expect(kit.code.startsWith("import 'virtual:pick-notes/client';")).toBe(true);
     expect(plugin.transform('export {}', '/x/src/app.ts')).toBeNull();
+  });
+  // Only a Vite client that waits for its listeners can be held (6.3 and later); the others get no hold at all.
+  it.each([
+    ['6.3+', 'await hmrClient.notifyListeners("vite:beforeUpdate", payload);', true],
+    ['8', "await activeHmrClient.notifyListeners('vite:beforeUpdate', payload)", true],
+    ['6.0 to 6.2', 'hmrClient.notifyListeners("vite:beforeUpdate", payload);', false],
+    ['5', 'notifyListeners("vite:beforeUpdate", payload);', false],
+  ])('can hold only when the running Vite client waits for its listeners: Vite %s', async (_v, client, waits) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pick-client-'));
+    writeFileSync(join(dir, 'client.mjs'), `async function handleMessage(payload) {\n  ${client}\n}`);
+    expect(await canHold(async () => ({ id: `${join(dir, 'client.mjs')}?v=1` }))).toBe(waits);
+  });
+  it('cannot hold when the Vite client is not found or cannot be read', async () => {
+    expect(await canHold(async () => null)).toBe(false);
+    expect(await canHold(async () => ({ id: '/not/there.mjs' }))).toBe(false);
+  });
+  it('gives the picker the hot API only when it can hold', () => {
+    expect(startCall({ dir: 'd' }, true)).toBe('start({"dir":"d"}, import.meta.hot);');
+    expect(startCall({ dir: 'd' }, false)).toBe('start({"dir":"d"});');
   });
   it('resolves its virtual module', () => {
     expect(plugin.resolveId('virtual:pick-notes/client')).toBe('\0virtual:pick-notes/client');

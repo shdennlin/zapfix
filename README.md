@@ -2,7 +2,7 @@
 
 Pick elements on your dev page, write a short note on each, and send them all at once to your AI coding assistant.
 
-0. A round button floats in the corner of the page (click: open or fold · drag: move · double-click: back to the corner). It also holds **Help** (shortcuts) and **Settings** (copy the sentence after sending, keep the notes on the page, fold after sending, reset position).
+0. A round button floats in the corner of the page (click: open or fold · drag: move · double-click: back to the corner). It also holds **Help** (shortcuts) and **Settings** (copy the sentence after sending, keep the notes on the page, fold after sending, hold page updates, reset position).
 1. Press **Alt+P** (or the crosshair button). Hover an element: a small card shows its component, source file and line, and its size.
 1b. Not the element you meant? While picking, **↑** goes to the parent, **↓** back down (to where you came from, else the first child), **←/→** to the previous/next sibling, and **Enter** selects the highlighted one. Elements with no box are walked through, the keys never scroll the page, and a little mouse shake does not undo your choice.
 1c. Above the note box the path to the element is shown (`body › main › section.card › h2`). Click a layer, or press **Alt+↑ / Alt+↓** in the note box, to make that layer the target instead; the layers you went up from stay in the list so you can go back down. (A note that already exists keeps its target.)
@@ -10,6 +10,8 @@ Pick elements on your dev page, write a short note on each, and send them all at
 3. Press **Alt+Enter** (or Send). The notes are written to a folder of their own, `.pick-notes/batches/<n>/`, and a sentence to paste into your AI chat is copied to the clipboard.
 
 Notes you have not sent yet, and the text you are typing, are kept for the tab (`sessionStorage`): they survive a reload and hot updates while your AI edits the code. Each pin finds its element again by selector and text. When the element is gone, or it is not clear which one it is, the note stays in a list above the dock, marked "not found on the page now"; you can still edit and send it.
+
+While you pick or write, the page is not updated under you: hot updates and full reloads wait, and the dock says so. They are applied when you leave pick mode (or close the note box) and after a send; **Apply now** lets them in at once. Only this tab waits. It needs Vite 6.3 or later (older ones update the page as always) and can be turned off in Settings. The page you see may be behind the code, so the line of a note written then may be too.
 
 Dev only: it is injected by a Vite plugin that applies to `vite serve`, never to a build.
 
@@ -78,4 +80,4 @@ The receiving endpoint exists only in the dev server, answers only requests addr
 
 ## Develop
 
-`bunx vitest run` (unit, CLI, skill); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads and hot updates on a temporary copy of it.
+`bunx vitest run` (unit, CLI, skill); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
