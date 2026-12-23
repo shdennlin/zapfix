@@ -1,0 +1,13 @@
+{
+  "name": "pick-notes-frameworks",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "react19",
+    "react18",
+    "vue",
+    "js",
+    "vite54",
+    "vite62"
+  ]
+}

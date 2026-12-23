@@ -1,6 +1,14 @@
 import type { Batch } from '../types.js';
 import { sourceLabel } from './resolve.js';
 
+const pathOf = (url: string): string | null => {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return null;
+  }
+};
+
 /** The batch as markdown, for a person or an AI to read. */
 export function toMarkdown(batch: Batch): string {
   const lines = [
@@ -9,9 +17,11 @@ export function toMarkdown(batch: Batch): string {
     `Page: ${batch.url} · viewport ${batch.viewport.width}×${batch.viewport.height}${batch.theme ? ` · ${batch.theme} theme` : ''}`,
     '',
   ];
-  batch.notes.forEach((n, i) => {
+  const sentFrom = pathOf(batch.url);
+  batch.notes.forEach((n) => {
     const where = sourceLabel(n.source);
-    lines.push(`## ${i + 1}. ${n.text}`, '');
+    lines.push(`## ${n.id}. ${n.text}`, '');
+    if (n.page && n.page !== sentFrom) lines.push(`- Page: ${n.page}`);
     if (where) lines.push(`- Source: \`${where}\`${n.source.framework !== 'none' ? ` (${n.source.framework})` : ''}`);
     if (n.source.chain.length > 1) lines.push(`- Inside: ${n.source.chain.slice(0, 5).join(' › ')}`);
     lines.push(`- Element: \`${n.target.selector}\` <${n.target.tag}>${n.target.classes.length ? ` .${n.target.classes.join('.')}` : ''}`);

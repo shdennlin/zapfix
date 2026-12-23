@@ -1,7 +1,7 @@
 // Real browser, real Svelte dev build: pick two elements, write a note on each, send once.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { readFileSync, rmSync, existsSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -71,7 +71,7 @@ try {
   assert.equal(await sr('[data-act="help"]').getAttribute('aria-expanded'), 'true');
   await sr('[data-act="settings"]').click();
   assert.equal(await sr('[data-panel="help"]').isVisible(), false, 'one panel at a time');
-  assert.match(await sr('[data-panel="settings"]').textContent(), /\.pick-notes\/inbox\.md/);
+  assert.match(await sr('[data-panel="settings"]').textContent(), /\.pick-notes\/batches/);
   await shot('4-settings');
   const copyBox = sr('[data-setting="copyPrompt"]');
   assert.equal(await copyBox.isChecked(), true, 'copying the sentence is on by default');
@@ -249,7 +249,8 @@ try {
   await tray.locator('[data-act="send"]').click();
   await page.waitForFunction(() => document.querySelector('[data-pick-notes]').shadowRoot.querySelector('.msg').textContent.startsWith('Sent 2'));
 
-  const inbox = JSON.parse(readFileSync(join(root, '.pick-notes/inbox.json'), 'utf8'));
+  const file = (path) => readFileSync(join(root, '.pick-notes/batches', path), 'utf8');
+  const inbox = JSON.parse(file('1/notes.json'));
   assert.equal(inbox.notes.length, 2);
   const [a, b] = inbox.notes;
   assert.equal(a.text, 'Make this heading smaller');
@@ -261,19 +262,56 @@ try {
   assert.equal(b.text, 'Add a subtitle under the title');
   assert.match(b.source.file, /App\.svelte$/);
   assert.equal(b.target.selector, '#title');
-  assert.ok(existsSync(join(root, '.pick-notes/inbox.md')));
   // The built CLI reads what the browser sent and moves a note along.
   const bin = fileURLToPath(new URL('../../dist/cli/bin.js', import.meta.url));
   const cli = (...args) => execFileSync('node', [bin, ...args], { cwd: root, encoding: 'utf8' });
   const st = JSON.parse(cli('status', '--json'));
-  assert.equal(st.counts.new, 2);
-  assert.match(st.notes[0].source, /Card\.svelte:\d+/);
+  assert.equal(st.batches[0].counts.new, 2);
+  assert.match(st.batches[0].notes[0].source, /Card\.svelte:\d+/);
   assert.match(cli('next'), /#1 \[new\] Make this heading smaller/);
   cli('mark', '1', 'reviewed', '--summary', 'shrink the h2');
-  assert.equal(JSON.parse(cli('status', '--json')).notes[0].status, 'reviewed');
+  assert.equal(JSON.parse(cli('status', '--json')).batches[0].notes[0].status, 'reviewed');
   assert.throws(() => execFileSync('node', [bin, 'mark', '1', 'verified', '--evidence', 'x'], { cwd: root, stdio: 'pipe' }), /cannot go to "verified"/);
-  assert.match(readFileSync(join(root, '.pick-notes/inbox.md'), 'utf8'), /Card\.svelte:\d+/);
+  assert.match(file('1/notes.md'), /Card\.svelte:\d+/);
   assert.equal(await tray.locator('[data-act="send"]').isDisabled(), true, 'cleared after sending');
+
+  // A second send while the first batch is still being worked on: nothing of the first one changes.
+  const sent = (text) => page.waitForFunction((t) => document.querySelector('[data-pick-notes]').shadowRoot.querySelector('.msg').textContent.startsWith(t), text);
+  const write = async (sel, text) => {
+    if ((await sr('[data-act="pick"]').getAttribute('aria-pressed')) !== 'true') await page.keyboard.press('Alt+KeyP');
+    await page.click(sel);
+    await area.fill(text);
+    await page.keyboard.press('Control+Enter');
+  };
+  const firstBatch = ['notes.json', 'notes.md', 'state.json'].map((f) => file(`1/${f}`));
+  await sr('[data-act="settings"]').click();
+  await sr('[data-setting="keepNotes"]').check();
+  await sr('[data-act="settings"]').click();
+  await write('#title', 'Second batch');
+  await tray.locator('[data-act="send"]').click();
+  await sent('Sent 1 as #3');
+  assert.deepEqual(['notes.json', 'notes.md', 'state.json'].map((f) => file(`1/${f}`)), firstBatch, 'the first batch is as it was');
+  assert.deepEqual(JSON.parse(file('2/notes.json')).notes.map((n) => [n.id, n.text]), [[3, 'Second batch']]);
+  // Kept notes show the number the AI uses, and are not sent twice (also not after a reload).
+  assert.equal(await sr('.pin').textContent(), '#3');
+  assert.equal(await tray.locator('[data-act="send"]').isDisabled(), true, 'a kept note was already sent');
+  await page.reload();
+  await sr('.pin').waitFor();
+  assert.equal(await sr('.pin').textContent(), '#3');
+  await write('[data-testid="card"] h2', 'Third batch');
+  assert.match(await tray.locator('[data-act="send"]').textContent(), /Send 1/);
+  await tray.locator('[data-act="send"]').click();
+  await sent('Sent 1 as #4');
+  assert.deepEqual(JSON.parse(file('3/notes.json')).notes.map((n) => [n.id, n.text]), [[4, 'Third batch']]);
+  // The CLI finds a note by its number alone, and a failed one does not hold up the others.
+  const nextFix = () => JSON.parse(cli('next', '--for', 'fix', '--json')).id;
+  cli('mark', '1', 'failed', '--summary', 'cannot place it');
+  cli('mark', '4', 'reviewed', '--summary', 'p');
+  assert.equal(JSON.parse(file('3/state.json')).notes['4'].status, 'reviewed');
+  assert.equal(nextFix(), 4, 'the failed #1 comes after the reviewed #4');
+  assert.match(cli('drop', '2', '4'), /#2 → dropped\n#4 → dropped/);
+  assert.equal(nextFix(), 1, 'then the failed one');
+  assert.match(cli('next'), /#3 \[new\] Second batch/);
   console.log('e2e ok:', a.source.file + ':' + a.source.line, '|', b.source.file + ':' + b.source.line);
 } catch (e) {
   failed = e;

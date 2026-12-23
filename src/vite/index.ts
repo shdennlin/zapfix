@@ -16,6 +16,23 @@ const ENDPOINT = '/__pick-notes';
 // SvelteKit has no index.html to inject into: its client entry is the first module the page loads.
 const KIT_ENTRY = /\/@sveltejs\/kit\/src\/runtime\/client\/entry\.js$/;
 
+/**
+ * Whether the picker can keep updates back: the Vite client that runs must await its "before" listeners.
+ * Looked up in the client itself, since that came in a minor version (6.3) and is not documented.
+ */
+export async function canHold(resolve: (id: string) => Promise<{ id: string } | null>): Promise<boolean> {
+  try {
+    const client = await resolve('/@vite/client');
+    if (!client) return false;
+    return /await\s+[\w.]*notifyListeners\(\s*["']vite:beforeUpdate/.test(readFileSync(client.id.split('?')[0], 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+/** Without `import.meta.hot` the picker does not hold updates, and does not speak of it. */
+export const startCall = (options: object, hold: boolean) => `start(${JSON.stringify(options)}${hold ? ', import.meta.hot' : ''});`;
+
 /** Dev only: injects the picker into the page and receives the batches it sends. */
 export function pickNotes(options: PickNotesOptions = {}): Plugin {
   const dir = options.dir ?? '.pick-notes';
@@ -29,10 +46,11 @@ export function pickNotes(options: PickNotesOptions = {}): Plugin {
     resolveId(id) {
       return id === VIRTUAL ? RESOLVED : null;
     },
-    load(id) {
+    async load(id) {
       if (id !== RESOLVED) return null;
       const client = readFileSync(fileURLToPath(new URL('../client.js', import.meta.url)), 'utf8');
-      return `${client}\nstart(${JSON.stringify({ endpoint: ENDPOINT, toggleCode: options.toggleCode ?? 'KeyP', dir })});\n`;
+      const hold = await canHold((source) => this.resolve(source));
+      return `${client}\n${startCall({ endpoint: ENDPOINT, toggleCode: options.toggleCode ?? 'KeyP', dir }, hold)}\n`;
     },
     transformIndexHtml() {
       // An inline `import 'virtual:…'` would reach the browser as written; a src is served by Vite.

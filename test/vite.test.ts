@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BadBatch, MAX_NOTES, isLocalHost, parseBatch, writeBatch } from '../src/vite/handler.js';
-import { pickNotes } from '../src/vite/index.js';
+import { canHold, pickNotes, startCall } from '../src/vite/index.js';
 import type { Batch, Note } from '../src/types.js';
 
 const note = (id: number): Note => ({
@@ -38,24 +38,47 @@ describe('isLocalHost', () => {
 });
 
 describe('writeBatch', () => {
-  it('writes the latest batch as json and markdown, keeps a dated copy, and ignores the folder', () => {
-    const root = mkdtempSync(join(tmpdir(), 'pick-notes-'));
+  const tmp = () => mkdtempSync(join(tmpdir(), 'pick-notes-'));
+  const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8');
+
+  it('writes the batch to a folder of its own, as json and markdown, with a fresh state, and ignores the folder', () => {
+    const root = tmp();
     const r = writeBatch(root, '.pick-notes', batch(2), new Date('2026-12-20T01:02:03.456Z'));
-    expect(r).toMatchObject({ path: '.pick-notes/inbox.md', count: 2 });
-    expect(r.prompt).toContain('.pick-notes/inbox.md');
-    expect(JSON.parse(readFileSync(join(root, '.pick-notes/inbox.json'), 'utf8')).notes).toHaveLength(2);
-    expect(readFileSync(join(root, '.pick-notes/inbox.md'), 'utf8')).toContain('# Page notes (2)');
-    expect(readFileSync(join(root, '.pick-notes/.gitignore'), 'utf8')).toBe('*\n');
-    expect(readdirSync(join(root, '.pick-notes/history'))).toEqual(['2026-12-20T01-02-03-456Z.json']);
+    expect(r).toMatchObject({ path: '.pick-notes/batches/1/notes.md', count: 2, ids: [1, 2] });
+    expect(r.prompt).toContain('.pick-notes/batches/1/notes.md');
+    expect(readdirSync(join(root, '.pick-notes/batches'))).toEqual(['1']);
+    expect(readdirSync(join(root, '.pick-notes/batches/1')).sort()).toEqual(['notes.json', 'notes.md', 'state.json']);
+    expect(read(root, '.pick-notes/batches/1/notes.md')).toContain('# Page notes (2)');
+    expect(read(root, '.pick-notes/.gitignore')).toBe('*\n');
   });
 
-  it('replaces inbox.json on the next send but keeps both in history', () => {
-    const root = mkdtempSync(join(tmpdir(), 'pick-notes-'));
-    writeBatch(root, 'd', batch(1), new Date('2026-12-20T00:00:00Z'));
-    writeBatch(root, 'd', batch(3), new Date('2026-12-20T00:00:05Z'));
-    expect(JSON.parse(readFileSync(join(root, 'd/inbox.json'), 'utf8')).notes).toHaveLength(3);
-    expect(readdirSync(join(root, 'd/history'))).toHaveLength(2);
-    expect(existsSync(join(root, 'd/inbox.md'))).toBe(true);
+  it('leaves the earlier batches alone and goes on with their numbers', () => {
+    const root = tmp();
+    writeBatch(root, 'd', batch(2));
+    const before = ['notes.json', 'notes.md', 'state.json'].map((f) => read(root, `d/batches/1/${f}`));
+    const r = writeBatch(root, 'd', batch(3));
+    expect(r.ids).toEqual([3, 4, 5]);
+    expect(['notes.json', 'notes.md', 'state.json'].map((f) => read(root, `d/batches/1/${f}`))).toEqual(before);
+    expect(JSON.parse(read(root, 'd/batches/2/notes.json')).notes.map((n: Note) => n.id)).toEqual([3, 4, 5]);
+    expect(Object.keys(JSON.parse(read(root, 'd/batches/2/state.json')).notes)).toEqual(['3', '4', '5']);
+    expect(read(root, 'd/batches/2/notes.md')).toContain('## 5. n3');
+  });
+
+  it('counts batches as numbers: 10 comes after 9', () => {
+    const root = tmp();
+    for (let i = 0; i < 11; i++) writeBatch(root, 'd', batch(1));
+    expect(readdirSync(join(root, 'd/batches')).map(Number).sort((a, b) => a - b).at(-1)).toBe(11);
+    expect(writeBatch(root, 'd', batch(1)).ids).toEqual([12]);
+  });
+
+  it('takes the next number when another server has just taken this one', () => {
+    const root = tmp();
+    writeBatch(root, 'd', batch(1));
+    mkdirSync(join(root, 'd/batches/2'));
+    writeFileSync(join(root, 'd/batches/2/other'), 'taken');
+    const r = writeBatch(root, 'd', batch(1));
+    expect(r.path).toBe('d/batches/3/notes.md');
+    expect(readFileSync(join(root, 'd/batches/2/other'), 'utf8')).toBe('taken');
   });
 });
 
@@ -71,6 +94,25 @@ describe('plugin', () => {
     const kit = plugin.transform('export {}', '/x/node_modules/@sveltejs/kit/src/runtime/client/entry.js?v=1');
     expect(kit.code.startsWith("import 'virtual:pick-notes/client';")).toBe(true);
     expect(plugin.transform('export {}', '/x/src/app.ts')).toBeNull();
+  });
+  // Only a Vite client that waits for its listeners can be held (6.3 and later); the others get no hold at all.
+  it.each([
+    ['6.3+', 'await hmrClient.notifyListeners("vite:beforeUpdate", payload);', true],
+    ['8', "await activeHmrClient.notifyListeners('vite:beforeUpdate', payload)", true],
+    ['6.0 to 6.2', 'hmrClient.notifyListeners("vite:beforeUpdate", payload);', false],
+    ['5', 'notifyListeners("vite:beforeUpdate", payload);', false],
+  ])('can hold only when the running Vite client waits for its listeners: Vite %s', async (_v, client, waits) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pick-client-'));
+    writeFileSync(join(dir, 'client.mjs'), `async function handleMessage(payload) {\n  ${client}\n}`);
+    expect(await canHold(async () => ({ id: `${join(dir, 'client.mjs')}?v=1` }))).toBe(waits);
+  });
+  it('cannot hold when the Vite client is not found or cannot be read', async () => {
+    expect(await canHold(async () => null)).toBe(false);
+    expect(await canHold(async () => ({ id: '/not/there.mjs' }))).toBe(false);
+  });
+  it('gives the picker the hot API only when it can hold', () => {
+    expect(startCall({ dir: 'd' }, true)).toBe('start({"dir":"d"}, import.meta.hot);');
+    expect(startCall({ dir: 'd' }, false)).toBe('start({"dir":"d"});');
   });
   it('resolves its virtual module', () => {
     expect(plugin.resolveId('virtual:pick-notes/client')).toBe('\0virtual:pick-notes/client');

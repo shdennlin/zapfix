@@ -1,4 +1,5 @@
 import type { Target } from '../types.js';
+import { textOf } from './draft.js';
 
 const esc = (v: string) => v.replace(/["\\]/g, '\\$&');
 
@@ -32,7 +33,7 @@ export function describeElement(el: Element): Target {
     testid: el.getAttribute('data-testid'),
     tag: el.tagName.toLowerCase(),
     classes: [...el.classList].slice(0, 12),
-    text: (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 120),
+    text: textOf(el),
     rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
   };
 }
