@@ -124,6 +124,23 @@ describe('collector', () => {
     expect(c.add('b', src, tgt).id).toBe(1);
   });
 
+  it('sends a kept note once, and again only when its text changed', () => {
+    const c = createCollector();
+    c.add('a', src, tgt);
+    c.add('b', src, tgt);
+    c.markSent([1, 2], [11, 12]);
+    expect(c.count()).toBe(2);
+    expect(c.unsent()).toBe(0);
+    expect(c.list().map((n) => n.sentAs)).toEqual([11, 12]);
+    c.update(1, 'a');
+    expect(c.unsent()).toBe(0);
+    c.update(2, 'b, but bigger');
+    c.add('c', src, tgt);
+    const batch = c.toBatch(meta);
+    expect(batch.notes.map((n) => n.text)).toEqual(['b, but bigger', 'c']);
+    expect(batch.notes.every((n) => !('sentAs' in n))).toBe(true);
+  });
+
   it('makes a batch that is a copy: later edits do not change it', () => {
     const c = createCollector();
     c.add('a', src, tgt);
@@ -139,13 +156,13 @@ describe('format', () => {
     const md = toMarkdown({
       createdAt: 'T', url: 'http://localhost:5173/x', viewport: { width: 1344, height: 800 }, theme: 'dark',
       notes: [{
-        id: 1, text: 'Move the stage next to the title',
+        id: 7, text: 'Move the stage next to the title',
         source: { framework: 'svelte', file: 'src/Header.svelte', line: 231, column: 3, component: 'Header.svelte', chain: ['Header.svelte', 'Page.svelte'] },
         target: { selector: '[data-testid="stage-indicator"]', testid: 'stage-indicator', tag: 'div', classes: ['flex'], text: 'Exploit', rect: { x: 5, y: 6, width: 90, height: 30 } },
       }],
     });
     expect(md).toContain('# Page notes (1)');
-    expect(md).toContain('## 1. Move the stage next to the title');
+    expect(md).toContain('## 7. Move the stage next to the title');
     expect(md).toContain('`src/Header.svelte:231:3` (svelte)');
     expect(md).toContain('Inside: Header.svelte › Page.svelte');
     expect(md).toContain('dark theme');
@@ -153,7 +170,7 @@ describe('format', () => {
   });
 
   it('words the prompt for one note and for several', () => {
-    expect(agentPrompt('.pick-notes/inbox.md', 1)).toContain('(1 note on');
-    expect(agentPrompt('.pick-notes/inbox.md', 3)).toContain('(3 notes on');
+    expect(agentPrompt('.pick-notes/batches/1/notes.md', 1)).toContain('(1 note on');
+    expect(agentPrompt('.pick-notes/batches/1/notes.md', 3)).toContain('(3 notes on');
   });
 });

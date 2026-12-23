@@ -29,6 +29,8 @@ export interface Note {
   target: Target;
   /** Path of the page it was written on; a note can outlive a page change until it is sent. */
   page?: string;
+  /** In the picker only: the number it got when it was sent, for a note that is kept on the page. */
+  sentAs?: number;
 }
 
 export interface Batch {

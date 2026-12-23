@@ -18,9 +18,9 @@ export function toMarkdown(batch: Batch): string {
     '',
   ];
   const sentFrom = pathOf(batch.url);
-  batch.notes.forEach((n, i) => {
+  batch.notes.forEach((n) => {
     const where = sourceLabel(n.source);
-    lines.push(`## ${i + 1}. ${n.text}`, '');
+    lines.push(`## ${n.id}. ${n.text}`, '');
     if (n.page && n.page !== sentFrom) lines.push(`- Page: ${n.page}`);
     if (where) lines.push(`- Source: \`${where}\`${n.source.framework !== 'none' ? ` (${n.source.framework})` : ''}`);
     if (n.source.chain.length > 1) lines.push(`- Inside: ${n.source.chain.slice(0, 5).join(' › ')}`);

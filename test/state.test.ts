@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { StateError, counts, isState, mark, newState, nextNoteId, stateFor } from '../src/state/state.js';
+import { StateError, counts, isOpen, isState, mark, newState, pickNext, stateFor, type Status } from '../src/state/state.js';
 import type { Batch, Note } from '../src/types.js';
 
 const note = (id: number): Note => ({
@@ -76,40 +76,55 @@ describe('mark', () => {
   });
 });
 
-describe('counts and nextNoteId', () => {
-  const b = batch(4);
-  const state = () => {
-    let s = newState(b, NOW);
-    s = run(s, 2, 'reviewed', { summary: 'p' });
-    s = run(s, 3, 'fixed', { summary: 'c' });
-    s = run(s, 4, 'failed', { summary: 'no' });
-    return s;
-  };
+describe('dropped', () => {
+  it('ends a note that is not verified, with or without a reason', () => {
+    const s = newState(batch(), NOW);
+    expect(run(s, 1, 'dropped').notes['1'].status).toBe('dropped');
+    expect(run(s, 1, 'dropped', { summary: 'not needed' }).notes['1'].summary).toBe('not needed');
+    const verified = run(run(s, 1, 'fixed', { summary: 'c' }), 1, 'verified', { evidence: ['e'] });
+    expect(() => run(verified, 1, 'dropped')).toThrow(/cannot go to "dropped"/);
+  });
+  it('can be taken up again, by a review', () => {
+    const s = run(newState(batch(), NOW), 1, 'dropped');
+    expect(run(s, 1, 'reviewed', { summary: 'p' }).notes['1'].status).toBe('reviewed');
+    expect(() => run(s, 1, 'fixed', { summary: 'c' })).toThrow(/cannot go to "fixed"/);
+  });
+});
+
+describe('counts, isOpen and pickNext', () => {
+  const row = (id: number, status: Status, updatedAt = 'T0') => ({ id, status, updatedAt });
   it('counts by status', () => {
-    expect(counts(state())).toEqual({ new: 1, reviewed: 1, fixed: 1, verified: 0, failed: 1 });
+    let s = newState(batch(4), NOW);
+    s = run(s, 2, 'reviewed', { summary: 'p' });
+    s = run(s, 3, 'dropped');
+    s = run(s, 4, 'failed', { summary: 'no' });
+    expect(counts(s)).toEqual({ new: 1, reviewed: 1, fixed: 0, verified: 0, failed: 1, dropped: 1 });
   });
-  it('gives the new notes first, in batch order, then what still needs fixing or verifying', () => {
-    expect(nextNoteId(b, state())).toBe(1);
-    expect(nextNoteId(b, state(), 'review')).toBe(1);
-    expect(nextNoteId(b, state(), 'fix')).toBe(2);
-    const s = run(state(), 1, 'reviewed', { summary: 'p' });
-    // No note is new any more, so the first one to fix, in batch order, is #1 (reviewed).
-    expect(nextNoteId(b, s)).toBe(1);
-    expect(nextNoteId(b, s, 'review')).toBeNull();
-  });
-  it('still gives a note that is fixed but not verified, so it is not forgotten', () => {
-    const b2 = batch(2);
-    let s = newState(b2, NOW);
-    s = run(s, 1, 'fixed', { summary: 'c' });
+  it('calls a batch open until every note is verified or dropped', () => {
+    let s = newState(batch(2), NOW);
+    s = run(s, 1, 'dropped');
+    expect(isOpen(s)).toBe(true);
     s = run(s, 2, 'fixed', { summary: 'c' });
-    s = run(s, 2, 'verified', { evidence: ['e'] });
-    expect(nextNoteId(b2, s)).toBe(1);
-    expect(nextNoteId(b2, s, 'fix')).toBe(1);
+    expect(isOpen(s)).toBe(true);
+    expect(isOpen(run(s, 2, 'verified', { evidence: ['e'] }))).toBe(false);
+  });
+  it('gives the new notes first, in order, then what needs fixing or verifying', () => {
+    const rows = [row(1, 'reviewed'), row(2, 'new'), row(3, 'fixed')];
+    expect(pickNext(rows)).toBe(2);
+    expect(pickNext(rows, 'review')).toBe(2);
+    expect(pickNext(rows, 'fix')).toBe(1);
+    expect(pickNext(rows.slice(2), 'fix')).toBe(3);
+    expect(pickNext(rows.slice(2), 'review')).toBeNull();
+  });
+  it('does not let a failed note hold up the ones after it', () => {
+    expect(pickNext([row(1, 'failed'), row(2, 'reviewed')], 'fix')).toBe(2);
+    expect(pickNext([row(1, 'failed'), row(2, 'fixed')], 'fix')).toBe(2);
+    expect(pickNext([row(1, 'failed')], 'fix')).toBe(1);
+  });
+  it('gives the failed note that has waited longest, so the others get their turn', () => {
+    expect(pickNext([row(1, 'failed', 'T2'), row(2, 'failed', 'T1')], 'fix')).toBe(2);
   });
   it('gives null when nothing is left', () => {
-    let s = newState(batch(1), NOW);
-    s = run(s, 1, 'fixed', { summary: 'c' });
-    s = run(s, 1, 'verified', { evidence: ['e'] });
-    expect(nextNoteId(batch(1), s)).toBeNull();
+    expect(pickNext([row(1, 'verified'), row(2, 'dropped')])).toBeNull();
   });
 });

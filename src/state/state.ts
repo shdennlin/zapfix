@@ -1,18 +1,18 @@
 import type { Batch } from '../types.js';
 
-export const STATUSES = ['new', 'reviewed', 'fixed', 'verified', 'failed'] as const;
+export const STATUSES = ['new', 'reviewed', 'fixed', 'verified', 'failed', 'dropped'] as const;
 export type Status = (typeof STATUSES)[number];
 
 export interface NoteState {
   status: Status;
-  /** The plan (reviewed), what changed (fixed) or why it did not work (failed). */
+  /** The plan (reviewed), what changed (fixed) why it did not work (failed) or is not wanted (dropped). */
   summary?: string;
   /** What shows it is done: a check that passed, a measurement. Required for "verified". */
   evidence?: string[];
   updatedAt: string;
 }
 
-/** Progress on the latest batch. The batch itself (inbox.json) is never changed. */
+/** Progress on one batch. The batch itself (notes.json) is never changed. */
 export interface State {
   version: 1;
   /** `createdAt` of the batch this progress belongs to. */
@@ -45,13 +45,15 @@ export function stateFor(batch: Batch, saved: unknown, now = new Date()): State 
   return newState(batch, now);
 }
 
-// Where a note may come from. "new" can never be set again; "verified" only follows "fixed".
+// Where a note may come from. "new" can never be set again; "verified" only follows "fixed"; a dropped
+// note is only taken up again by a review.
 const FROM: Record<Status, readonly Status[]> = {
   new: [],
-  reviewed: ['new', 'reviewed', 'failed'],
+  reviewed: ['new', 'reviewed', 'failed', 'dropped'],
   fixed: ['new', 'reviewed', 'failed', 'fixed'],
   verified: ['fixed'],
   failed: ['new', 'reviewed', 'fixed', 'verified', 'failed'],
+  dropped: ['new', 'reviewed', 'fixed', 'failed', 'dropped'],
 };
 
 export interface MarkOptions {
@@ -61,7 +63,7 @@ export interface MarkOptions {
 
 export function mark(state: State, id: number, status: string, opts: MarkOptions = {}, now = new Date()): State {
   const current = state.notes[String(id)];
-  if (!current) throw new StateError(`No note #${id} in this batch.`);
+  if (!current) throw new StateError(`No note #${id}.`);
   if (!isStatus(status)) throw new StateError(`Unknown status "${status}". Use one of: ${STATUSES.filter((s) => s !== 'new').join(', ')}.`);
   if (status === 'new') throw new StateError('A note cannot be set back to "new".');
   if (!FROM[status].includes(current.status)) {
@@ -88,18 +90,23 @@ export function mark(state: State, id: number, status: string, opts: MarkOptions
 export type Counts = Record<Status, number>;
 
 export function counts(state: State): Counts {
-  const c: Counts = { new: 0, reviewed: 0, fixed: 0, verified: 0, failed: 0 };
+  const c: Counts = { new: 0, reviewed: 0, fixed: 0, verified: 0, failed: 0, dropped: 0 };
   for (const n of Object.values(state.notes)) c[n.status]++;
   return c;
 }
 
+/** There is work left in the batch. */
+export const isOpen = (state: State) => Object.values(state.notes).some((n) => n.status !== 'verified' && n.status !== 'dropped');
+
 /**
- * The note to work on next, in batch order: one still "new" (to review), else one that is reviewed,
- * failed or fixed-but-not-verified (to fix or verify). Null when every note is verified.
+ * The note to work on next, of all batches in the order they were sent: one still "new" (to review), else one
+ * that is reviewed or fixed-but-not-verified, and only then a failed one, so that a note that keeps failing
+ * holds up nothing. Of the failed ones, the one that was tried longest ago. Null when nothing is left.
  */
-export function nextNoteId(batch: Batch, state: State, stage?: 'review' | 'fix'): number | null {
-  const pick = (statuses: readonly Status[]) => batch.notes.find((n) => statuses.includes(state.notes[String(n.id)]?.status))?.id ?? null;
-  if (stage === 'review') return pick(['new']);
-  if (stage === 'fix') return pick(['reviewed', 'failed', 'fixed']);
-  return pick(['new']) ?? pick(['reviewed', 'failed', 'fixed']);
+export function pickNext(rows: readonly { id: number; status: Status; updatedAt: string }[], stage?: 'review' | 'fix'): number | null {
+  const fresh = rows.find((r) => r.status === 'new');
+  if (stage === 'review') return fresh?.id ?? null;
+  const failed = rows.filter((r) => r.status === 'failed').sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+  const toFix = rows.find((r) => r.status === 'reviewed' || r.status === 'fixed') ?? failed[0];
+  return (stage === 'fix' ? toFix : (fresh ?? toFix))?.id ?? null;
 }

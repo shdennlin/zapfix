@@ -38,6 +38,7 @@ kbd { font: 11px ui-monospace, monospace; background: #1d2535; border: 1px solid
 .card .file { font-family: ui-monospace, monospace; color: #98a1ae; word-break: break-all; }
 .card .meta { font-family: ui-monospace, monospace; color: #5f6876; }
 .pin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #4c8dff; color: #fff; font-weight: 700; text-align: center; line-height: 20px; cursor: pointer; z-index: 3; border: 0; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.pin.sent { width: auto; min-width: 20px; padding: 0 5px; border-radius: 10px; background: #4a5568; }
 .pop { position: fixed; z-index: 4; width: 280px; background: #1b212b; color: #e8ecf2; border: 1px solid #414a59; border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 .pop .where { color: #98a1ae; font-family: ui-monospace, monospace; margin-bottom: 6px; word-break: break-all; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 2px; margin-bottom: 6px; }
@@ -170,7 +171,7 @@ export function start(options: StartOptions) {
         <label class="opt"><input type="checkbox" data-setting="keepNotes"><span>Keep the notes after sending</span></label>
         <label class="opt"><input type="checkbox" data-setting="collapseAfterSend"><span>Fold into the round button after sending</span></label>
         <button class="b reset" data-act="reset-position">Reset position</button>
-        <p class="note">Notes are written to <b class="dir"></b>/inbox.md</p>
+        <p class="note">Notes are written to <b class="dir"></b>/batches</p>
       </div>
       <div class="bar">
         <button class="icon" data-act="pick" aria-pressed="false" title="Pick an element (Alt+${hotkey})" aria-label="Pick an element">
@@ -277,9 +278,9 @@ export function start(options: StartOptions) {
     pickBtn.classList.toggle('on', picking);
     pickBtn.setAttribute('aria-pressed', String(picking));
     pickBtn.title = picking ? 'Stop picking (Esc)' : `Pick an element (Alt+${hotkey})`;
-    const n = collector.count();
+    const n = collector.unsent();
     sendBtn.disabled = n === 0;
-    clearBtn.disabled = n === 0;
+    clearBtn.disabled = collector.count() === 0;
     sendBtn.textContent = n ? `Send ${n}` : 'Send';
     badge.textContent = n ? String(n) : '';
     placePins();
@@ -293,6 +294,8 @@ export function start(options: StartOptions) {
 
   const here = () => location.pathname;
   const find = (at: Pick<Note, 'target' | 'page'>) => (at.page === undefined || at.page === here() ? locate(at.target, document) : null);
+  // A sent note is shown with the number the AI uses for it.
+  const numberOf = (note: Note) => (note.sentAs === undefined ? String(note.id) : `#${note.sentAs}`);
   const isLost = (note: Note) => !elements.get(note.id)?.isConnected;
 
   // The page was rendered again (HMR, a reload, a client-side navigation): give the notes their elements back.
@@ -318,7 +321,7 @@ export function start(options: StartOptions) {
 
   let lostShown = '';
   function renderLost() {
-    const rows = collector.list().filter(isLost).map((n) => ({ id: n.id, text: n.text, why: n.page && n.page !== here() ? `on ${n.page}` : 'not found on the page now' }));
+    const rows = collector.list().filter(isLost).map((n) => ({ id: n.id, number: numberOf(n), text: n.text, why: n.page && n.page !== here() ? `on ${n.page}` : 'not found on the page now' }));
     const key = JSON.stringify(rows);
     if (key === lostShown) return;
     lostShown = key;
@@ -326,7 +329,7 @@ export function start(options: StartOptions) {
     for (const row of rows) {
       const li = document.createElement('li');
       li.innerHTML = '<button><b></b><span class="t"></span><span class="why"></span></button>';
-      (li.querySelector('b') as HTMLElement).textContent = String(row.id);
+      (li.querySelector('b') as HTMLElement).textContent = row.number;
       (li.querySelector('.t') as HTMLElement).textContent = row.text;
       (li.querySelector('.why') as HTMLElement).textContent = row.why;
       li.addEventListener('click', () => openPopover(null, row.id));
@@ -348,7 +351,6 @@ export function start(options: StartOptions) {
       if (!b) {
         b = document.createElement('button');
         b.className = 'pin';
-        b.textContent = String(note.id);
         b.addEventListener('click', (e) => {
           e.stopPropagation();
           openPopover(elements.get(note.id) ?? null, note.id);
@@ -356,6 +358,8 @@ export function start(options: StartOptions) {
         pinOf.set(note.id, b);
         pins.appendChild(b);
       }
+      b.textContent = numberOf(note);
+      b.classList.toggle('sent', note.sentAs !== undefined);
       b.title = note.text;
       b.style.left = `${r.left}px`;
       b.style.top = `${r.top}px`;
@@ -535,7 +539,7 @@ export function start(options: StartOptions) {
   }
 
   async function send() {
-    if (collector.count() === 0) return;
+    if (collector.unsent() === 0) return;
     const theme = document.documentElement.getAttribute('data-theme');
     const batch: Batch = collector.toBatch({
       url: location.href,
@@ -550,14 +554,16 @@ export function start(options: StartOptions) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(batch),
       });
-      const out = (await res.json()) as { path?: string; count?: number; prompt?: string; error?: string };
-      if (!res.ok || !out.prompt) throw new Error(out.error ?? `HTTP ${res.status}`);
+      const out = (await res.json()) as { path?: string; count?: number; ids?: number[]; prompt?: string; error?: string };
+      if (!res.ok || !out.prompt || !out.ids) throw new Error(out.error ?? `HTTP ${res.status}`);
       const copied = settings.copyPrompt ? await copy(out.prompt) : false;
-      if (!settings.keepNotes) {
+      if (settings.keepNotes) collector.markSent(batch.notes.map((n) => n.id), out.ids);
+      else {
         collector.clear();
         elements.clear();
       }
-      say(`Sent ${out.count} → ${out.path}${copied ? '. Prompt copied: paste it to your AI.' : ''}`);
+      const [first, last] = [out.ids[0], out.ids[out.ids.length - 1]];
+      say(`Sent ${out.count} as #${first}${last === first ? '' : `–#${last}`} → ${out.path}${copied ? '. Prompt copied: paste it to your AI.' : ''}`);
       if (settings.collapseAfterSend) setOpen(false);
     } catch (e) {
       say(`Not sent: ${(e as Error).message}`);

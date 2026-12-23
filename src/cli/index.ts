@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sourceLabel } from '../core/resolve.js';
-import { StateError, counts, isStatus, mark, nextNoteId, stateFor, type State } from '../state/state.js';
-import type { Batch, Note } from '../types.js';
+import { StateError, counts, isOpen, isStatus, mark, pickNext, type MarkOptions, type State, type Status } from '../state/state.js';
+import { readAll, saveState, type Stored } from '../state/store.js';
+import type { Note } from '../types.js';
 
 export interface Io {
   cwd: string;
@@ -13,28 +14,32 @@ export interface Io {
 
 const HELP = `pick-notes: follow the progress of the notes you sent from the page.
 
-  pick-notes status [--json]              the latest batch and the state of each note
+  pick-notes status [--all] [--json]      the batches with work left, and the latest one (--all: every batch)
   pick-notes next [--for review|fix] [--json]
-                                          the note to work on next (nothing left: "done")
+                                          the note to work on next, oldest batch first (nothing left: "done")
   pick-notes mark <id> <status> [--summary <text>] [--evidence <text>]...
                                           status: reviewed | fixed | verified | failed
+  pick-notes drop <id>... [--summary <text>]
+                                          notes that are not wanted any more
+
+A note has one number in the whole project, whatever batch it was sent in.
 
 Options: --dir <folder>  where the notes are (default .pick-notes), --json  machine-readable output.
 Exit codes: 0 ok, 1 a problem (the reason is on stderr).`;
 
 /** The commands the CLI answers; the /pick skill may only name these (see test/skill.test.ts). */
-export const COMMANDS = ['status', 'next', 'mark', 'help'] as const;
+export const COMMANDS = ['status', 'next', 'mark', 'drop', 'help'] as const;
 
 class UsageError extends Error {}
 
 interface Args {
   command: string | undefined;
   positional: string[];
-  flags: { dir: string; json: boolean; summary?: string; evidence: string[]; for?: string };
+  flags: { dir: string; json: boolean; all: boolean; summary?: string; evidence: string[]; for?: string };
 }
 
 function parse(argv: string[]): Args {
-  const flags: Args['flags'] = { dir: '.pick-notes', json: false, evidence: [] };
+  const flags: Args['flags'] = { dir: '.pick-notes', json: false, all: false, evidence: [] };
   const positional: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -44,6 +49,7 @@ function parse(argv: string[]): Args {
       return v;
     };
     if (a === '--json') flags.json = true;
+    else if (a === '--all') flags.all = true;
     else if (a === '--dir') flags.dir = value();
     else if (a === '--summary') flags.summary = value();
     else if (a === '--evidence') flags.evidence.push(value());
@@ -54,26 +60,30 @@ function parse(argv: string[]): Args {
   return { command: positional.shift(), positional, flags };
 }
 
-function load(io: Io, dir: string): { batch: Batch; state: State; statePath: string } {
-  const inbox = join(io.cwd, dir, 'inbox.json');
-  if (!existsSync(inbox)) throw new StateError(`No notes yet in ${dir}/: send a batch from the page first (Alt+Enter).`);
-  const batch = JSON.parse(readFileSync(inbox, 'utf8')) as Batch;
-  const statePath = join(io.cwd, dir, 'state.json');
-  let saved: unknown = null;
-  if (existsSync(statePath)) {
-    try {
-      saved = JSON.parse(readFileSync(statePath, 'utf8'));
-    } catch {
-      saved = null;
-    }
-  }
-  return { batch, state: stateFor(batch, saved, io.now), statePath };
+function load(io: Io, dir: string): Stored[] {
+  const all = readAll(join(io.cwd, dir), io.now);
+  if (all.length > 0) return all;
+  const old = existsSync(join(io.cwd, dir, 'inbox.json')) ? ` (${dir}/inbox.json is from an older version and is not read.)` : '';
+  throw new StateError(`No notes yet in ${dir}/: send a batch from the page first (Alt+Enter).${old}`);
 }
 
-function save(statePath: string, state: State) {
-  const tmp = `${statePath}.tmp`;
-  writeFileSync(tmp, JSON.stringify(state, null, 2));
-  renameSync(tmp, statePath); // a reader never sees half a file
+/** Notes are named by their number alone: it is unique in the project, so it also tells the batch. */
+function change(io: Io, dir: string, ids: number[], status: Status, opts: MarkOptions) {
+  const all = load(io, dir);
+  const changed = new Set<Stored>();
+  for (const id of ids) {
+    const s = all.find((b) => b.batch.notes.some((n) => n.id === id));
+    if (!s) throw new StateError(`No note #${id}.`);
+    s.state = mark(s.state, id, status, opts, io.now);
+    changed.add(s);
+  }
+  // Saved only now: when one of the notes is refused, none is changed.
+  for (const s of changed) saveState(join(io.cwd, dir), s.id, s.state);
+}
+
+function noteNumber(arg: string): number {
+  if (!/^\d+$/.test(arg)) throw new UsageError(`"${arg}" is not a note number.`);
+  return Number(arg);
 }
 
 const where = (n: Note) => sourceLabel(n.source) ?? n.target.selector;
@@ -93,15 +103,21 @@ export function main(argv: string[], io: Io): number {
       return command ? 0 : 1;
     }
     if (command === 'status') {
-      const { batch, state, statePath } = load(io, flags.dir);
-      save(statePath, state);
-      const rows = batch.notes.map((n) => describeNote(n, state.notes[String(n.id)]));
-      const c = counts(state);
-      if (flags.json) io.out(JSON.stringify({ batch: batch.createdAt, url: batch.url, counts: c, notes: rows }, null, 2));
-      else {
-        io.out(`Batch ${batch.createdAt} · ${batch.url} · ${batch.notes.length} note${batch.notes.length === 1 ? '' : 's'}`);
-        io.out(`verified ${c.verified} · fixed ${c.fixed} · reviewed ${c.reviewed} · failed ${c.failed} · new ${c.new}`);
-        for (const r of rows) {
+      const all = load(io, flags.dir);
+      const shown = flags.all ? all : all.filter((b, i) => isOpen(b.state) || i === all.length - 1);
+      const batches = shown.map(({ id, batch, state }) => ({
+        id, open: isOpen(state), sentAt: batch.createdAt, url: batch.url, counts: counts(state),
+        notes: batch.notes.map((n) => describeNote(n, state.notes[String(n.id)])),
+      }));
+      if (flags.json) {
+        io.out(JSON.stringify({ batches }, null, 2));
+        return 0;
+      }
+      for (const b of batches) {
+        const c = b.counts;
+        io.out(`Batch ${b.id} · sent ${b.sentAt} · ${b.url} · ${b.notes.length} note${b.notes.length === 1 ? '' : 's'}`);
+        io.out(`verified ${c.verified} · fixed ${c.fixed} · reviewed ${c.reviewed} · failed ${c.failed} · new ${c.new} · dropped ${c.dropped}`);
+        for (const r of b.notes) {
           io.out(`#${r.id} [${r.status}] ${r.text} (${r.source})`);
           if (r.summary) io.out(`    ${r.summary}`);
           for (const e of r.evidence) io.out(`    evidence: ${e}`);
@@ -111,15 +127,16 @@ export function main(argv: string[], io: Io): number {
     }
     if (command === 'next') {
       if (flags.for && flags.for !== 'review' && flags.for !== 'fix') throw new UsageError('--for is "review" or "fix".');
-      const { batch, state, statePath } = load(io, flags.dir);
-      save(statePath, state);
-      const id = nextNoteId(batch, state, flags.for as 'review' | 'fix' | undefined);
-      const note = batch.notes.find((n) => n.id === id);
-      if (!note) {
+      const rows = load(io, flags.dir).flatMap(({ batch, state }) =>
+        batch.notes.map((note) => ({ note, url: batch.url, ...describeNote(note, state.notes[String(note.id)]) })),
+      );
+      const id = pickNext(rows, flags.for as 'review' | 'fix' | undefined);
+      const found = rows.find((r) => r.id === id);
+      if (!found) {
         io.out(flags.json ? JSON.stringify({ done: true }) : 'done: nothing left to work on.');
         return 0;
       }
-      const row = describeNote(note, state.notes[String(note.id)]);
+      const { note, ...row } = found;
       if (flags.json) io.out(JSON.stringify({ done: false, ...row, source_detail: note.source, target: note.target }, null, 2));
       else {
         io.out(`#${row.id} [${row.status}] ${row.text}`);
@@ -132,12 +149,18 @@ export function main(argv: string[], io: Io): number {
     if (command === 'mark') {
       const [idArg, status] = positional;
       if (!idArg || !status) throw new UsageError('Usage: pick-notes mark <id> <status> [--summary <text>] [--evidence <text>]...');
-      if (!/^\d+$/.test(idArg)) throw new UsageError(`"${idArg}" is not a note number.`);
+      const id = noteNumber(idArg);
       if (!isStatus(status)) throw new StateError(`Unknown status "${status}". Use one of: reviewed, fixed, verified, failed.`);
-      const { state, statePath } = load(io, flags.dir);
-      const next = mark(state, Number(idArg), status, { summary: flags.summary, evidence: flags.evidence }, io.now);
-      save(statePath, next);
-      io.out(flags.json ? JSON.stringify({ id: Number(idArg), status }) : `#${idArg} → ${status}`);
+      if (status === 'dropped') throw new UsageError(`Use: pick-notes drop ${id}`);
+      change(io, flags.dir, [id], status, { summary: flags.summary, evidence: flags.evidence });
+      io.out(flags.json ? JSON.stringify({ id, status }) : `#${id} → ${status}`);
+      return 0;
+    }
+    if (command === 'drop') {
+      if (positional.length === 0) throw new UsageError('Usage: pick-notes drop <id>... [--summary <text>]');
+      const ids = positional.map(noteNumber);
+      change(io, flags.dir, ids, 'dropped', { summary: flags.summary });
+      io.out(flags.json ? JSON.stringify({ ids, status: 'dropped' }) : ids.map((id) => `#${id} → dropped`).join('\n'));
       return 0;
     }
     throw new UsageError(`Unknown command "${command}". Try: pick-notes help`);

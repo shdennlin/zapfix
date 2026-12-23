@@ -106,7 +106,7 @@ try {
   assert.equal(await sr('.lost li').count(), 0, 'nothing is listed any more');
   await sr('[data-act="send"]').click();
   await page.waitForFunction(() => document.querySelector('[data-pick-notes]').shadowRoot.querySelector('.msg').textContent.startsWith('Sent 4'));
-  const inbox = JSON.parse(readFileSync(join(root, '.pick-notes/inbox.json'), 'utf8'));
+  const inbox = JSON.parse(readFileSync(join(root, '.pick-notes/batches/1/notes.json'), 'utf8'));
   assert.deepEqual(inbox.notes.map((n) => n.text), ['Add a subtitle', 'Much smaller', 'half a sentence', 'typing dur']);
   assert.equal(inbox.notes[1].source.line, 8, 'the line is the one of the element that was found again');
 
