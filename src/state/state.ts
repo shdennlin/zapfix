@@ -56,6 +56,13 @@ const FROM: Record<Status, readonly Status[]> = {
   dropped: ['new', 'reviewed', 'fixed', 'failed', 'dropped'],
 };
 
+/** A refusal also says which step comes first: an agent reads it and goes on from there. */
+function firstStep(id: number, from: Status): string {
+  if (from === 'verified') return `Not right after all? First: pick-notes mark ${id} failed --summary "<what is wrong>".`;
+  if (from === 'dropped') return `Wanted again? First: pick-notes mark ${id} reviewed --summary "<the plan>".`;
+  return `Fix it first: pick-notes mark ${id} fixed --summary "<what changed>".`;
+}
+
 export interface MarkOptions {
   summary?: string;
   evidence?: string[];
@@ -67,11 +74,14 @@ export function mark(state: State, id: number, status: string, opts: MarkOptions
   if (!isStatus(status)) throw new StateError(`Unknown status "${status}". Use one of: ${STATUSES.filter((s) => s !== 'new').join(', ')}.`);
   if (status === 'new') throw new StateError('A note cannot be set back to "new".');
   if (!FROM[status].includes(current.status)) {
-    throw new StateError(`#${id} is "${current.status}": it cannot go to "${status}" from there${status === 'verified' ? ' (fix it first)' : ''}.`);
+    throw new StateError(`#${id} is "${current.status}": it cannot go to "${status}" from there. ${firstStep(id, current.status)}`);
   }
   const summary = opts.summary?.trim();
-  const evidence = (opts.evidence ?? []).map((e) => e.trim()).filter(Boolean);
-  if (status === 'verified' && evidence.length === 0 && !(current.evidence?.length)) {
+  const given = (opts.evidence ?? []).map((e) => e.trim()).filter(Boolean);
+  // Evidence belongs to one change: a new fix, or a failure, does not inherit it.
+  const kept = status === 'verified' || status === 'dropped' ? current.evidence : undefined;
+  const evidence = given.length ? given : kept;
+  if (status === 'verified' && !evidence?.length) {
     throw new StateError('"verified" needs evidence: pass --evidence with the check that passed.');
   }
   if ((status === 'reviewed' || status === 'fixed' || status === 'failed') && !summary) {
@@ -81,7 +91,7 @@ export function mark(state: State, id: number, status: string, opts: MarkOptions
   const next: NoteState = {
     status,
     summary: summary || current.summary,
-    evidence: evidence.length ? evidence : current.evidence,
+    evidence,
     updatedAt: at,
   };
   return { ...state, updatedAt: at, notes: { ...state.notes, [String(id)]: next } };

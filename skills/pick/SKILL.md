@@ -44,7 +44,20 @@ For each such note, in order:
 4. Passed: `pick-notes mark <id> verified --evidence "<the check and its result>"`, one `--evidence` per check. Failed, or you could not check it: `pick-notes mark <id> failed --summary "<why>"` and go on to the next note.
 5. When all are done, run `pick-notes status --all` and report on the notes you worked on in a table: note, status, what changed, evidence. Say plainly which are not verified and why.
 
+Scripts, screenshots and other temporary files you make for a check do not belong to the change: put them in `.pick-notes/tmp/` (git ignores it, and you may delete there), not elsewhere in the project or outside it, and delete that folder when the check is done, also when it failed.
+
 Do not commit or push unless the user asked for it.
+
+## When the user is not happy with a result
+
+The user may turn down a note you already verified ("#2 is still too big, make it 16px"). It stays the same note; do not ask them to send it again. Record it before you edit, in this order:
+
+1. `pick-notes mark <id> failed --summary "<what the user said is wrong>"`. This also clears the old evidence.
+2. Make the change they ask for. When they only say that it is wrong, ask what they want instead, and stop there.
+3. `pick-notes mark <id> fixed --summary "<what changed, in which files>"`.
+4. Check it again as in `/pick fix`, then `pick-notes mark <id> verified --evidence "<the new check and its result>"`.
+
+When the CLI refuses a step, its message names the step that comes first: do that one, and never leave the state behind what the code does.
 
 ## Notes the user does not want any more
 
@@ -56,4 +69,4 @@ Run `pick-notes status` and show it as a short table (note, status, summary). No
 
 ## Notes on the states
 
-`new → reviewed → fixed → verified`; any step may end in `failed`. `verified` needs evidence and only follows `fixed`; the CLI refuses otherwise. `verified` and `dropped` are the ends. When the user sends again, those notes start as `new` and the earlier ones keep their state.
+`new → reviewed → fixed → verified`; any step may end in `failed`. `verified` needs evidence and only follows `fixed`; the CLI refuses otherwise. `verified` and `dropped` are the ends, unless the user takes a note up again: a verified one goes to `failed` first, a dropped one to `reviewed`. Evidence belongs to one change, so a new fix needs new evidence. When the user sends again, those notes start as `new` and the earlier ones keep their state.

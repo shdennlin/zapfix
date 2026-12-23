@@ -68,7 +68,7 @@ pick-notes mark <id> <status> --summary … --evidence …
 pick-notes drop <id>…                          notes that are not wanted any more
 ```
 
-Rules the CLI enforces: `verified` needs `--evidence` and only follows `fixed`; `reviewed`, `fixed` and `failed` need a `--summary`; a note never goes back to `new`. `next` takes the oldest send first and gives failed notes last, so a note that keeps failing holds up nothing.
+Rules the CLI enforces: `verified` needs `--evidence` and only follows `fixed`; `reviewed`, `fixed` and `failed` need a `--summary`; a note never goes back to `new`. A new fix needs new evidence: `fixed` and `failed` clear what was there. A verified note that is not right after all goes to `failed` first; when the CLI refuses a step, it says which one comes first. `next` takes the oldest send first and gives failed notes last, so a note that keeps failing holds up nothing.
 
 The files of the first version (`inbox.json`, `inbox.md`, `state.json`, `history/`) are not read any more, and not removed either.
 

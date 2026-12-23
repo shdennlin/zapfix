@@ -46,6 +46,16 @@ describe('skills/pick/SKILL.md', () => {
     expect(skill).toMatch(/line .*may have moved/i);
   });
 
+  it('says how to redo a verified note, in the order the CLI accepts', () => {
+    const section = /## When the user is not happy with a result\n([\s\S]*?)\n## /.exec(skill)?.[1] ?? '';
+    const order = [...section.matchAll(/mark <id> (\w+)/g)].map((m) => m[1]);
+    expect(order).toEqual(['failed', 'fixed', 'verified']);
+  });
+
+  it('wants temporary files removed, from a place where the agent may delete them and git does not see them', () => {
+    expect(skill).toMatch(/temporary files?.*`\.pick-notes\/tmp\/`.*delete/i);
+  });
+
   it('covers the three modes the user asked for', () => {
     for (const h of ['## `/pick` and `/pick review`', '## `/pick fix`', '## `/pick status`']) expect(skill).toContain(h);
   });

@@ -58,7 +58,7 @@ describe('mark', () => {
   });
   it('refuses "verified" straight from reviewed: it must be fixed first', () => {
     const s = run(newState(batch(), NOW), 1, 'reviewed', { summary: 'p' });
-    expect(() => run(s, 1, 'verified', { evidence: ['e'] })).toThrow(/cannot go to "verified" from there \(fix it first\)/);
+    expect(() => run(s, 1, 'verified', { evidence: ['e'] })).toThrow(/cannot go to "verified" from there\. Fix it first/);
   });
   it('refuses "verified" without evidence, and accepts evidence given earlier', () => {
     let s = newState(batch(), NOW);
@@ -73,6 +73,32 @@ describe('mark', () => {
     s = run(s, 1, 'failed', { summary: 'the owner says it is not right' });
     expect(s.notes['1'].status).toBe('failed');
     expect(run(s, 1, 'fixed', { summary: 'again' }).notes['1'].status).toBe('fixed');
+  });
+});
+
+describe('a verified note that is not right after all', () => {
+  const verified = () => run(run(newState(batch(), NOW), 1, 'fixed', { summary: 'a' }), 1, 'verified', { evidence: ['18px'] });
+  it.each(['fixed', 'reviewed', 'dropped'])('says what to do first when it is marked "%s"', (status) => {
+    expect(() => run(verified(), 1, status, { summary: 's' })).toThrow(/#1 is "verified".*pick-notes mark 1 failed --summary/);
+  });
+  it.each(['fixed', 'failed', 'verified'])('says how to take up a dropped note when it is marked "%s"', (status) => {
+    const s = run(newState(batch(), NOW), 1, 'dropped');
+    expect(() => run(s, 1, status, { summary: 's', evidence: ['e'] })).toThrow(/#1 is "dropped".*pick-notes mark 1 reviewed --summary/);
+  });
+  it('says to fix it first when a note that was not fixed is marked "verified"', () => {
+    expect(() => run(newState(batch(), NOW), 1, 'verified', { evidence: ['e'] })).toThrow(/pick-notes mark 1 fixed --summary/);
+  });
+  it('forgets the evidence of the change that was turned down', () => {
+    const failed = run(verified(), 1, 'failed', { summary: 'still too big' });
+    expect(failed.notes['1'].evidence).toBeUndefined();
+    const again = run(failed, 1, 'fixed', { summary: '16px' });
+    expect(() => run(again, 1, 'verified')).toThrow(/needs evidence/);
+    expect(run(again, 1, 'verified', { evidence: ['16px'] }).notes['1'].evidence).toEqual(['16px']);
+  });
+  it('forgets earlier evidence when it is fixed once more, but keeps what is given with the fix', () => {
+    const first = run(newState(batch(), NOW), 1, 'fixed', { summary: 'a', evidence: ['a ok'] });
+    expect(run(first, 1, 'verified').notes['1'].evidence).toEqual(['a ok']);
+    expect(run(first, 1, 'fixed', { summary: 'b' }).notes['1'].evidence).toBeUndefined();
   });
 });
 
