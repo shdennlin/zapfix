@@ -200,8 +200,14 @@ export function start(options: StartOptions, hot?: Hot) {
   document.documentElement.appendChild(host);
   const canPopover = typeof host.showPopover === 'function';
   const modalDialog = () => [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((d) => d.matches(':modal')).pop() ?? null;
+  // An auto popover closes on a press anywhere outside it, by DOM position and not by what is on top: a note
+  // box outside it closes it as soon as it is clicked. So the picker moves inside the open one.
+  const autoPopover = () =>
+    [...document.querySelectorAll<HTMLElement>('[popover]:popover-open')]
+      .filter((el) => el !== host && el.popover !== 'manual')
+      .pop() ?? null;
   function placeHost() {
-    const parent: Element = modalDialog() ?? document.documentElement;
+    const parent: Element = (canPopover ? autoPopover() : null) ?? modalDialog() ?? document.documentElement;
     const moved = host.parentElement !== parent;
     if (moved) parent.appendChild(host);
     if (canPopover) {
@@ -226,6 +232,10 @@ export function start(options: StartOptions, hot?: Hot) {
   };
   placeHost();
   new MutationObserver(schedulePlace).observe(document, { subtree: true, attributes: true, attributeFilter: ['open'] });
+  // Inside a page's dialog or popover, the picker goes with it when the page takes that away.
+  new MutationObserver(() => {
+    if (!host.isConnected) schedulePlace();
+  }).observe(document, { subtree: true, childList: true });
   document.addEventListener('toggle', schedulePlace, true); // a [popover] opened after us
   document.addEventListener('close', schedulePlace, true); // a dialog closed
 

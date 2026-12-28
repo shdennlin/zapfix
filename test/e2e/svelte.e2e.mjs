@@ -188,6 +188,22 @@ try {
   await page.waitForTimeout(150);
   assert.equal(await hostIsTopAt('.fab'), true, 'the round button is above a popover opened after it');
   await page.evaluate(() => document.getElementById('pop').hidePopover());
+  // An auto popover closes on a press outside it: writing a note on something inside it must not close it.
+  const popOpen = () => page.evaluate(() => document.getElementById('menu').matches(':popover-open'));
+  await page.evaluate(() => document.getElementById('menu').showPopover());
+  await page.waitForFunction(() => document.querySelector('[data-pick-notes]').parentElement === document.getElementById('menu'));
+  await page.click('#menu');
+  const popArea = page.locator('[data-pick-notes] >> textarea');
+  await popArea.click();
+  await page.waitForTimeout(150);
+  assert.equal(await popOpen(), true, 'clicking into the note box leaves the popover open');
+  await popArea.fill('Inside the popover');
+  assert.equal(await popArea.inputValue(), 'Inside the popover');
+  await page.keyboard.press('Escape');
+  assert.equal(await popArea.count(), 0, 'Escape closed the note box');
+  assert.equal(await popOpen(), true, 'and left the popover open');
+  await page.evaluate(() => document.getElementById('menu').hidePopover());
+  await page.waitForFunction(() => document.querySelector('[data-pick-notes]').parentElement === document.documentElement);
   await page.hover('[data-testid="card"] h2');
 
   // Note 1: the card heading.
