@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo.svg" alt="zapfix logo: a smiling lightning bolt whose tail is a pointer" width="160"></p>
+
 # zapfix
 
 [![npm](https://img.shields.io/npm/v/zapfix)](https://www.npmjs.com/package/zapfix)
