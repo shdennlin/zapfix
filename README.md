@@ -12,21 +12,25 @@ Pick elements on your dev page, write a short note on each, and send them all at
 
 ## Install
 
-You need Vite 5 or later. pick-notes is not on npm yet, so start from a copy of this repository on your machine.
+You need Vite 5 or later. pick-notes is not on npm yet, so your app links to a copy of this repository. Get it once:
+
+```sh
+git clone https://github.com/shdennlin/pick-notes.git ~/pick-notes
+```
 
 ### With Claude Code (recommended)
 
 Add this repository as a plugin marketplace and install the plugin:
 
 ```text
-/plugin marketplace add /path/to/pick-notes
+/plugin marketplace add https://github.com/shdennlin/pick-notes.git
 /plugin install pick-notes@pick-notes
 ```
 
 Then open your app's project and let Claude set it up:
 
 ```text
-/pick-notes:setup /path/to/pick-notes
+/pick-notes:setup ~/pick-notes
 ```
 
 It builds pick-notes, links it into your app, adds it to `vite.config` and checks the result.
@@ -36,15 +40,15 @@ It builds pick-notes, links it into your app, adds it to `vite.config` and check
 Paste this into a chat opened in your app's project:
 
 ```text
-Install pick-notes from /path/to/pick-notes into this project. Follow /path/to/pick-notes/skills/setup/SKILL.md.
+Install pick-notes from ~/pick-notes into this project. Follow ~/pick-notes/skills/setup/SKILL.md.
 ```
 
 <details>
 <summary>By hand</summary>
 
 ```sh
-cd /path/to/pick-notes && bun install && bun run build
-cd /path/to/your-app && ln -s /path/to/pick-notes node_modules/pick-notes
+cd ~/pick-notes && bun install && bun run build
+cd /path/to/your-app && ln -s ~/pick-notes node_modules/pick-notes
 ```
 
 The link exists only on your machine, so load the plugin in a way that other machines and CI can skip:
@@ -64,7 +68,7 @@ async function pickNotesPlugin() {
 export default { plugins: [/* sveltekit(), react(), … */ await pickNotesPlugin()] };
 ```
 
-The `/pick` skill without the plugin: `cp -R /path/to/pick-notes/skills/pick ~/.claude/skills/pick`.
+The `/pick` skill without the plugin: `cp -R ~/pick-notes/skills/pick ~/.claude/skills/pick`.
 
 </details>
 
