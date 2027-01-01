@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "ui-pick",
+      "name": "zapfix",
       "devDependencies": {
         "@sveltejs/kit": "2.70.4",
         "@sveltejs/vite-plugin-svelte": "5.1.1",

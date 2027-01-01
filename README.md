@@ -1,4 +1,4 @@
-# ui-pick
+# zapfix
 
 Pick elements on your dev page, write a short note on each, and send them all at once to your AI coding assistant.
 
@@ -12,10 +12,10 @@ Pick elements on your dev page, write a short note on each, and send them all at
 
 ## Install
 
-You need Vite 5 or later. ui-pick is not on npm yet, so your app links to a copy of this repository. Get it once:
+You need Vite 5 or later. zapfix is not on npm yet, so your app links to a copy of this repository. Get it once:
 
 ```sh
-git clone https://github.com/shdennlin/ui-pick.git ~/ui-pick
+git clone https://github.com/shdennlin/zapfix.git ~/zapfix
 ```
 
 ### With Claude Code (recommended)
@@ -23,68 +23,68 @@ git clone https://github.com/shdennlin/ui-pick.git ~/ui-pick
 Add this repository as a plugin marketplace and install the plugin:
 
 ```text
-/plugin marketplace add https://github.com/shdennlin/ui-pick.git
-/plugin install ui-pick@ui-pick
+/plugin marketplace add https://github.com/shdennlin/zapfix.git
+/plugin install zapfix@zapfix
 ```
 
 Then open your app's project and let Claude set it up:
 
 ```text
-/ui-pick:setup ~/ui-pick
+/zapfix:setup ~/zapfix
 ```
 
-It builds ui-pick, links it into your app, adds it to `vite.config` and checks the result.
+It builds zapfix, links it into your app, adds it to `vite.config` and checks the result.
 
 ### With another AI assistant
 
 Paste this into a chat opened in your app's project:
 
 ```text
-Install ui-pick from ~/ui-pick into this project. Follow ~/ui-pick/skills/setup/SKILL.md.
+Install zapfix from ~/zapfix into this project. Follow ~/zapfix/skills/setup/SKILL.md.
 ```
 
 <details>
 <summary>By hand</summary>
 
 ```sh
-cd ~/ui-pick && bun install && bun run build
-cd /path/to/your-app && ln -s ~/ui-pick node_modules/ui-pick
+cd ~/zapfix && bun install && bun run build
+cd /path/to/your-app && ln -s ~/zapfix node_modules/zapfix
 ```
 
 The link exists only on your machine, so load the plugin in a way that other machines and CI can skip:
 
 ```js
 // vite.config.js
-async function uiPickPlugin() {
-  if (process.env.UI_PICK !== '1') return null;
+async function zapfixPlugin() {
+  if (process.env.ZAPFIX !== '1') return null;
   try {
-    const specifier = 'ui-pick/vite';
-    return (await import(/* @vite-ignore */ specifier)).uiPick();
+    const specifier = 'zapfix/vite';
+    return (await import(/* @vite-ignore */ specifier)).zapfix();
   } catch (e) {
-    console.warn('UI_PICK=1 but ui-pick could not be loaded:', e.message);
+    console.warn('ZAPFIX=1 but zapfix could not be loaded:', e.message);
     return null;
   }
 }
-export default { plugins: [/* sveltekit(), react(), … */ await uiPickPlugin()] };
+export default { plugins: [/* sveltekit(), react(), … */ await zapfixPlugin()] };
 ```
 
-The `/pick` skill without the plugin: `cp -R ~/ui-pick/skills/pick ~/.claude/skills/pick`.
+The `/pick` skill without the plugin: `cp -R ~/zapfix/skills/pick ~/.claude/skills/pick`.
 
 </details>
 
 ## Use
 
-1. Start your dev server with `UI_PICK=1`, for example `UI_PICK=1 npm run dev`.
+1. Start your dev server with `ZAPFIX=1`, for example `ZAPFIX=1 npm run dev`.
 2. On the page: **Alt+P** and click an element.
 3. Type the change, **⌘/Ctrl+Enter**. Repeat for each thing you want changed.
 4. **Alt+Enter** to send.
-5. In Claude Code, run `/ui-pick:pick` to see the plan, then `/ui-pick:pick fix`.
+5. In Claude Code, run `/zapfix:pick` to see the plan, then `/zapfix:pick fix`.
 
 | Command (plugin) | Command (copied skill) | What it does |
 | --- | --- | --- |
-| `/ui-pick:pick` | `/pick` | Reads the notes and plans. Changes nothing. |
-| `/ui-pick:pick fix` | `/pick fix` | Makes the changes and checks them. |
-| `/ui-pick:pick status` | `/pick status` | Shows where each note stands. |
+| `/zapfix:pick` | `/pick` | Reads the notes and plans. Changes nothing. |
+| `/zapfix:pick fix` | `/pick fix` | Makes the changes and checks them. |
+| `/zapfix:pick status` | `/pick status` | Shows where each note stands. |
 
 Without a skill, paste the sentence that was copied when you sent. It is dev only: nothing of it ends up in a build.
 
@@ -94,7 +94,7 @@ Checked on 2027-01-02, from each project's README; none of the others was instal
 
 | Tool | Works with | Notes reach your AI by | Screenshots | Progress per note | Stars · last push |
 | --- | --- | --- | --- | --- | --- |
-| **ui-pick** | Vite 5+ (Svelte, React, Vue, plain JS) | files in the project + skill, or paste | no | yes, with evidence | new |
+| **zapfix** | Vite 5+ (Svelte, React, Vue, plain JS) | files in the project + skill, or paste | no | yes, with evidence | new |
 | [React Grab](https://github.com/aidenybai/react-grab) | React | copy one element (⌘C), paste | — | — | 7.8k · 2026-12-11 |
 | [Agentation](https://github.com/benjitaylor/agentation) | React 18+ | paste, or MCP | — | — | 5.8k · 2026-12-05 |
 | [Instruckt](https://github.com/joshcirre/instruckt) | Vue, Svelte, React, Livewire | paste, files, or MCP (Laravel, Tauri) | yes | notes can be dismissed | 66 · 2026-03-25 |
@@ -133,14 +133,14 @@ Notes you have not sent yet, and the text you are typing, are kept for the tab (
 
 While you pick or write, the page is not updated under you: hot updates and full reloads wait, and the dock says so. They are applied when you leave pick mode (or close the note box) and after a send; **Apply now** lets them in at once. Only this tab waits. It needs Vite 6.3 or later (older ones update the page as always) and can be turned off in Settings. The page you see may be behind the code, so the line of a note written then may be too.
 
-A send is written to a folder of its own, `.ui-pick/batches/<n>/`.
+A send is written to a folder of its own, `.zapfix/batches/<n>/`.
 
 </details>
 
 <details>
 <summary>Options and Vite versions</summary>
 
-Options: `dir` (default `.ui-pick`), `toggleCode` (default `KeyP`, with Alt).
+Options: `dir` (default `.zapfix`), `toggleCode` (default `KeyP`, with Alt).
 
 It needs Vite 5 or later (declared in `peerDependencies`): the picker comes in through a Vite plugin, so a page served by something else cannot use it. Vite 4 and older are not tested.
 
@@ -174,7 +174,7 @@ The text you wrote, the element's source (`file:line:column` and the component c
 Every send is kept apart, so you can go on writing notes while your AI works on the earlier ones:
 
 ```
-.ui-pick/batches/3/
+.zapfix/batches/3/
   notes.json   what you sent
   notes.md     the same, to read
   state.json   the progress: one status per note, with a summary and evidence
@@ -183,10 +183,10 @@ Every send is kept apart, so you can go on writing notes while your AI works on 
 A note goes `new → reviewed → fixed → verified`; any step may end `failed`, and `dropped` is for a note you do not want any more. Notes are numbered through the whole project (the second send goes on where the first one ended), so `#5` is all you or your AI need to name one. If you keep the notes on the page after sending, their pins show that number, and only new or changed notes are sent the next time. Only the CLI changes the state:
 
 ```
-ui-pick status [--all] [--json]             what has work left, and the latest send (--all: every send)
-ui-pick next [--for review|fix] [--json]    the note to work on next
-ui-pick mark <id> <status> --summary … --evidence …
-ui-pick drop <id>…                          notes that are not wanted any more
+zapfix status [--all] [--json]             what has work left, and the latest send (--all: every send)
+zapfix next [--for review|fix] [--json]    the note to work on next
+zapfix mark <id> <status> --summary … --evidence …
+zapfix drop <id>…                          notes that are not wanted any more
 ```
 
 Rules the CLI enforces: `verified` needs `--evidence` and only follows `fixed`; `reviewed`, `fixed` and `failed` need a `--summary`; a note never goes back to `new`. A new fix needs new evidence: `fixed` and `failed` clear what was there. A verified note that is not right after all goes to `failed` first; when the CLI refuses a step, it says which one comes first. `next` takes the oldest send first and gives failed notes last, so a note that keeps failing holds up nothing.

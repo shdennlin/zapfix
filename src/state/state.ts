@@ -58,9 +58,9 @@ const FROM: Record<Status, readonly Status[]> = {
 
 /** A refusal also says which step comes first: an agent reads it and goes on from there. */
 function firstStep(id: number, from: Status): string {
-  if (from === 'verified') return `Not right after all? First: ui-pick mark ${id} failed --summary "<what is wrong>".`;
-  if (from === 'dropped') return `Wanted again? First: ui-pick mark ${id} reviewed --summary "<the plan>".`;
-  return `Fix it first: ui-pick mark ${id} fixed --summary "<what changed>".`;
+  if (from === 'verified') return `Not right after all? First: zapfix mark ${id} failed --summary "<what is wrong>".`;
+  if (from === 'dropped') return `Wanted again? First: zapfix mark ${id} reviewed --summary "<the plan>".`;
+  return `Fix it first: zapfix mark ${id} fixed --summary "<what changed>".`;
 }
 
 export interface MarkOptions {

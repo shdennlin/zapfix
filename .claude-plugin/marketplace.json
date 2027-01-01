@@ -1,11 +1,11 @@
 {
-  "name": "ui-pick",
+  "name": "zapfix",
   "owner": { "name": "Shawn Lin" },
   "plugins": [
     {
-      "name": "ui-pick",
+      "name": "zapfix",
       "source": "./",
-      "description": "The /ui-pick:pick and /ui-pick:setup skills."
+      "description": "The /zapfix:pick and /zapfix:setup skills."
     }
   ]
 }

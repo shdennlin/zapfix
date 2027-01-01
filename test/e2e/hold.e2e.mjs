@@ -17,7 +17,7 @@ const testDir = fileURLToPath(new URL('../', import.meta.url));
 const root = mkdtempSync(join(testDir, `.tmp-hold-${name}-`));
 let server, browser;
 try {
-  cpSync(join(testDir, app.fixture), root, { recursive: true, filter: (p) => !/\.ui-pick|\.svelte-kit/.test(p) });
+  cpSync(join(testDir, app.fixture), root, { recursive: true, filter: (p) => !/\.zapfix|\.svelte-kit/.test(p) });
   process.chdir(root); // SvelteKit looks for its config in the working directory
   server = await createServer({ root, configFile: join(root, 'vite.config.js'), cacheDir: join(root, '.vite'), server: { port: app.port, strictPort: true }, logLevel: 'error' });
   await server.listen();
@@ -26,7 +26,7 @@ try {
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  const sr = (sel) => page.locator(`[data-ui-pick] >> ${sel}`);
+  const sr = (sel) => page.locator(`[data-zapfix] >> ${sel}`);
   const area = sr('textarea');
   const notice = sr('.waiting');
   const heading = () => page.locator('[data-testid="card"] h2').textContent();

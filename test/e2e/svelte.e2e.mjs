@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
 const root = fileURLToPath(new URL('../fixture/', import.meta.url));
-rmSync(join(root, '.ui-pick'), { recursive: true, force: true });
+rmSync(join(root, '.zapfix'), { recursive: true, force: true });
 
 const server = await createServer({ root, configFile: join(root, 'vite.config.js'), server: { port: 5199, strictPort: true }, logLevel: 'error' });
 await server.listen();
@@ -18,15 +18,15 @@ try {
   const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
   await page.goto('http://localhost:5199/');
   await page.waitForSelector('[data-testid="card"]');
-  await page.waitForSelector('[data-ui-pick]', { state: 'attached' });
+  await page.waitForSelector('[data-zapfix]', { state: 'attached' });
 
   // Pick mode is off: a click on the page still reaches the page.
-  const tray = page.locator('[data-ui-pick] >> .tray');
+  const tray = page.locator('[data-zapfix] >> .tray');
   assert.equal(await tray.locator('[data-act="send"]').isDisabled(), true, 'nothing to send yet');
 
   // The round button: a click opens the dock, a drag moves it (and does not open it), the place is kept
   // across a reload, stays inside the window, and a double click puts it back.
-  const fab = page.locator('[data-ui-pick] >> .fab');
+  const fab = page.locator('[data-zapfix] >> .fab');
   const at = () => fab.boundingBox();
   const expanded = () => fab.getAttribute('aria-expanded');
   assert.equal(await expanded(), 'false', 'starts folded');
@@ -43,7 +43,7 @@ try {
   assert.ok(Math.abs(moved.x - (home.x - 300)) < 3 && Math.abs(moved.y - (home.y - 200)) < 3, `moved by the drag: ${JSON.stringify([home, moved])}`);
   assert.equal(await expanded(), 'false', 'a drag does not open the dock');
   await page.reload();
-  await page.waitForSelector('[data-ui-pick]', { state: 'attached' });
+  await page.waitForSelector('[data-zapfix]', { state: 'attached' });
   await page.waitForTimeout(200);
   const again = await at();
   assert.ok(Math.abs(again.x - moved.x) < 3 && Math.abs(again.y - moved.y) < 3, 'position kept after a reload');
@@ -64,20 +64,20 @@ try {
   // Help and Settings.
   await fab.click();
   await shot('2-dock');
-  const sr = (sel) => page.locator(`[data-ui-pick] >> ${sel}`);
+  const sr = (sel) => page.locator(`[data-zapfix] >> ${sel}`);
   await sr('[data-act="help"]').click();
   assert.match(await sr('[data-panel="help"]').textContent(), /Start or stop picking/);
   await shot('3-help');
   assert.equal(await sr('[data-act="help"]').getAttribute('aria-expanded'), 'true');
   await sr('[data-act="settings"]').click();
   assert.equal(await sr('[data-panel="help"]').isVisible(), false, 'one panel at a time');
-  assert.match(await sr('[data-panel="settings"]').textContent(), /\.ui-pick\/batches/);
+  assert.match(await sr('[data-panel="settings"]').textContent(), /\.zapfix\/batches/);
   await shot('4-settings');
   const copyBox = sr('[data-setting="copyPrompt"]');
   assert.equal(await copyBox.isChecked(), true, 'copying the sentence is on by default');
   await copyBox.uncheck();
   await page.reload();
-  await page.waitForSelector('[data-ui-pick]', { state: 'attached' });
+  await page.waitForSelector('[data-zapfix]', { state: 'attached' });
   await sr('[data-act="settings"]').click();
   assert.equal(await sr('[data-setting="copyPrompt"]').isChecked(), false, 'a setting is kept after a reload');
   await sr('[data-setting="copyPrompt"]').check();
@@ -86,18 +86,18 @@ try {
 
   await page.keyboard.press('Alt+KeyP');
   await page.hover('[data-testid="card"] h2');
-  const label = await page.locator('[data-ui-pick] >> .card .file').textContent();
+  const label = await page.locator('[data-zapfix] >> .card .file').textContent();
   assert.match(label, /Card\.svelte:\d+/, `hover card names the component file and line, got ${label}`);
-  assert.equal(await page.locator('[data-ui-pick] >> .card .name').textContent(), 'Card.svelte');
+  assert.equal(await page.locator('[data-zapfix] >> .card .name').textContent(), 'Card.svelte');
   if (process.env.PN_SHOTS) await page.screenshot({ path: `${process.env.PN_SHOTS}/5-card.png`, clip: { x: 0, y: 0, width: 600, height: 300 } });
-  assert.match(await page.locator('[data-ui-pick] >> .card .meta').textContent(), /^h2 · \d+×\d+$/);
+  assert.match(await page.locator('[data-zapfix] >> .card .meta').textContent(), /^h2 · \d+×\d+$/);
 
   // The page's own widgets must not see the pointer in pick mode (menus open on pointerdown) ...
   await page.click('.go');
   assert.equal(await page.evaluate(() => window.__pointerdown ?? false), false, 'the page got no pointerdown while picking');
   // ... and the note box stays above a page layer with a huge z-index.
   const covered = await page.evaluate(() => {
-    const host = document.querySelector('[data-ui-pick]');
+    const host = document.querySelector('[data-zapfix]');
     const area = host.shadowRoot.querySelector('textarea');
     const r = area.getBoundingClientRect();
     // elementFromPoint skips layers with pointer-events: none, so let the cover take the pointer for the check.
@@ -109,11 +109,11 @@ try {
   });
   assert.equal(covered, false, 'the note box is not hidden behind a z-index: 9999 layer');
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('[data-ui-pick] >> textarea').count(), 0, 'Escape closes the note box');
+  assert.equal(await page.locator('[data-zapfix] >> textarea').count(), 0, 'Escape closes the note box');
   await page.hover('[data-testid="card"] h2');
 
   // Arrow keys walk the element tree while picking.
-  const meta = () => page.locator('[data-ui-pick] >> .card .meta').textContent();
+  const meta = () => page.locator('[data-zapfix] >> .card .meta').textContent();
   const key = (k) => page.keyboard.press(k);
   assert.match(await meta(), /^h2/);
   await key('ArrowUp');
@@ -151,7 +151,7 @@ try {
   // The picker must be above it and usable inside it.
   const hostIsTopAt = (sel) =>
     page.evaluate((s) => {
-      const host = document.querySelector('[data-ui-pick]');
+      const host = document.querySelector('[data-zapfix]');
       const el = host.shadowRoot.querySelector(s);
       const was = el.style.pointerEvents;
       el.style.pointerEvents = 'auto'; // elementFromPoint skips layers with pointer-events: none (the hover card)
@@ -161,13 +161,13 @@ try {
       return top === host;
     }, sel);
   await page.evaluate(() => document.getElementById('dlg').showModal());
-  await page.waitForFunction(() => document.querySelector('[data-ui-pick]').parentElement === document.getElementById('dlg'));
+  await page.waitForFunction(() => document.querySelector('[data-zapfix]').parentElement === document.getElementById('dlg'));
   await page.hover('.in-dialog');
   assert.equal(await hostIsTopAt('.card'), true, 'the hover card is above the modal dialog');
   assert.equal(await hostIsTopAt('.fab'), true, 'and so is the round button');
-  assert.match(await page.locator('[data-ui-pick] >> .card .file').textContent(), /App\.svelte:\d+/);
+  assert.match(await page.locator('[data-zapfix] >> .card .file').textContent(), /App\.svelte:\d+/);
   await page.click('.in-dialog');
-  const dlgArea = page.locator('[data-ui-pick] >> textarea');
+  const dlgArea = page.locator('[data-zapfix] >> textarea');
   await dlgArea.fill('Inside the dialog');
   assert.equal(await dlgArea.inputValue(), 'Inside the dialog', 'the note box takes typing while a modal dialog is open');
   assert.equal(await hostIsTopAt('.pop'), true, 'the note box is above the dialog');
@@ -177,12 +177,12 @@ try {
   await page.click('.in-dialog');
   await dlgArea.fill('A note on the dialog');
   await page.keyboard.press('Control+Enter');
-  assert.equal(await page.locator('[data-ui-pick] >> .pin').count(), 1, 'a note was added inside the dialog');
+  assert.equal(await page.locator('[data-zapfix] >> .pin').count(), 1, 'a note was added inside the dialog');
   await page.evaluate(() => document.getElementById('dlg').close());
-  await page.waitForFunction(() => document.querySelector('[data-ui-pick]').parentElement === document.documentElement);
+  await page.waitForFunction(() => document.querySelector('[data-zapfix]').parentElement === document.documentElement);
   await page.evaluate(() => window.dispatchEvent(new Event('resize')));
-  assert.equal(await page.locator('[data-ui-pick] >> .pin').count(), 0, 'no pin in the corner for an element that is hidden now');
-  await page.locator('[data-ui-pick] >> [data-act="clear"]').click();
+  assert.equal(await page.locator('[data-zapfix] >> .pin').count(), 0, 'no pin in the corner for an element that is hidden now');
+  await page.locator('[data-zapfix] >> [data-act="clear"]').click();
   // A [popover] opened after the picker must not cover it either.
   await page.evaluate(() => document.getElementById('pop').showPopover());
   await page.waitForTimeout(150);
@@ -191,9 +191,9 @@ try {
   // An auto popover closes on a press outside it: writing a note on something inside it must not close it.
   const popOpen = () => page.evaluate(() => document.getElementById('menu').matches(':popover-open'));
   await page.evaluate(() => document.getElementById('menu').showPopover());
-  await page.waitForFunction(() => document.querySelector('[data-ui-pick]').parentElement === document.getElementById('menu'));
+  await page.waitForFunction(() => document.querySelector('[data-zapfix]').parentElement === document.getElementById('menu'));
   await page.click('#menu');
-  const popArea = page.locator('[data-ui-pick] >> textarea');
+  const popArea = page.locator('[data-zapfix] >> textarea');
   await popArea.click();
   await page.waitForTimeout(150);
   assert.equal(await popOpen(), true, 'clicking into the note box leaves the popover open');
@@ -203,7 +203,7 @@ try {
   assert.equal(await popArea.count(), 0, 'Escape closed the note box');
   assert.equal(await popOpen(), true, 'and left the popover open');
   await page.evaluate(() => document.getElementById('menu').hidePopover());
-  await page.waitForFunction(() => document.querySelector('[data-ui-pick]').parentElement === document.documentElement);
+  await page.waitForFunction(() => document.querySelector('[data-zapfix]').parentElement === document.documentElement);
   await page.hover('[data-testid="card"] h2');
 
   // Note 1: the card heading.
@@ -212,28 +212,28 @@ try {
   await key('ArrowUp');
   await key('ArrowDown');
   await key('Enter');
-  assert.equal(await page.locator('[data-ui-pick] >> textarea').count(), 1, 'Enter opens the note box');
+  assert.equal(await page.locator('[data-zapfix] >> textarea').count(), 1, 'Enter opens the note box');
   // With the note box open the arrows belong to the text: they move the caret and not the choice.
-  const area = page.locator('[data-ui-pick] >> textarea');
+  const area = page.locator('[data-zapfix] >> textarea');
   await area.fill('abc');
   await key('ArrowLeft');
   await page.keyboard.type('X');
   assert.equal(await area.inputValue(), 'abXc', 'arrows move the caret in the note box');
 
   // The layers above the note box: the path down to the element. A click, or Alt+Up and Alt+Down, changes the target.
-  const crumbs = () => page.locator('[data-ui-pick] >> .crumb').allTextContents();
-  const chosen = () => page.locator('[data-ui-pick] >> .crumb[aria-current="true"]').textContent();
-  const where = () => page.locator('[data-ui-pick] >> .where').textContent();
+  const crumbs = () => page.locator('[data-zapfix] >> .crumb').allTextContents();
+  const chosen = () => page.locator('[data-zapfix] >> .crumb[aria-current="true"]').textContent();
+  const where = () => page.locator('[data-zapfix] >> .where').textContent();
   const LAYERS = ['body', 'div#app', 'main', 'section.card', 'h2'];
   assert.deepEqual(await crumbs(), LAYERS);
   assert.equal(await chosen(), 'h2');
   assert.match(await where(), /Card\.svelte:5/, 'Enter had chosen the heading');
-  await page.locator('[data-ui-pick] >> .crumb', { hasText: 'section.card' }).click();
+  await page.locator('[data-zapfix] >> .crumb', { hasText: 'section.card' }).click();
   assert.match(await where(), /Card\.svelte:4/, 'a click on a layer changes the target');
   assert.equal(await chosen(), 'section.card');
   assert.deepEqual(await crumbs(), LAYERS, 'the layer below stays in the list');
   const sec = await page.locator('[data-testid="card"]').boundingBox();
-  const hb = await page.locator('[data-ui-pick] >> .hl').boundingBox();
+  const hb = await page.locator('[data-zapfix] >> .hl').boundingBox();
   assert.ok(Math.abs(hb.x - sec.x) < 2 && Math.abs(hb.width - sec.width) < 2 && Math.abs(hb.height - sec.height) < 2, 'the box follows the target');
   await key('Alt+ArrowUp');
   assert.equal(await chosen(), 'main', 'Alt+Up: the parent layer');
@@ -245,27 +245,27 @@ try {
   assert.equal(await chosen(), 'h2', 'nothing below the heading');
   assert.equal(await area.inputValue(), 'abXc', 'the text was not touched');
   // Note 1 is about the whole card: choose that layer before the note is added.
-  await page.locator('[data-ui-pick] >> .crumb', { hasText: 'section.card' }).click();
-  await page.locator('[data-ui-pick] >> textarea').fill('Make this heading smaller');
+  await page.locator('[data-zapfix] >> .crumb', { hasText: 'section.card' }).click();
+  await page.locator('[data-zapfix] >> textarea').fill('Make this heading smaller');
   await page.keyboard.press('Meta+Enter');
   // Note 2: a plain element in App.svelte.
   await page.click('#title');
-  await page.locator('[data-ui-pick] >> textarea').fill('Add a subtitle under the title');
+  await page.locator('[data-zapfix] >> textarea').fill('Add a subtitle under the title');
   await page.keyboard.press('Control+Enter');
 
-  assert.equal(await page.locator('[data-ui-pick] >> .pin').count(), 2, 'two pins');
+  assert.equal(await page.locator('[data-zapfix] >> .pin').count(), 2, 'two pins');
   // An existing note can be edited or removed, but its target is already set: no layers to choose.
-  await page.locator('[data-ui-pick] >> .pin').first().click();
-  assert.equal(await page.locator('[data-ui-pick] >> textarea').count(), 1);
-  assert.equal(await page.locator('[data-ui-pick] >> .crumbs').count(), 0, 'no layers for a note that exists');
-  assert.equal(await page.locator('[data-ui-pick] >> [data-act="remove"]').count(), 1);
+  await page.locator('[data-zapfix] >> .pin').first().click();
+  assert.equal(await page.locator('[data-zapfix] >> textarea').count(), 1);
+  assert.equal(await page.locator('[data-zapfix] >> .crumbs').count(), 0, 'no layers for a note that exists');
+  assert.equal(await page.locator('[data-zapfix] >> [data-act="remove"]').count(), 1);
   await page.keyboard.press('Escape');
   assert.match(await tray.textContent(), /Send 2/);
 
   await tray.locator('[data-act="send"]').click();
-  await page.waitForFunction(() => document.querySelector('[data-ui-pick]').shadowRoot.querySelector('.msg').textContent.startsWith('Sent 2'));
+  await page.waitForFunction(() => document.querySelector('[data-zapfix]').shadowRoot.querySelector('.msg').textContent.startsWith('Sent 2'));
 
-  const file = (path) => readFileSync(join(root, '.ui-pick/batches', path), 'utf8');
+  const file = (path) => readFileSync(join(root, '.zapfix/batches', path), 'utf8');
   const inbox = JSON.parse(file('1/notes.json'));
   assert.equal(inbox.notes.length, 2);
   const [a, b] = inbox.notes;
@@ -292,7 +292,7 @@ try {
   assert.equal(await tray.locator('[data-act="send"]').isDisabled(), true, 'cleared after sending');
 
   // A second send while the first batch is still being worked on: nothing of the first one changes.
-  const sent = (text) => page.waitForFunction((t) => document.querySelector('[data-ui-pick]').shadowRoot.querySelector('.msg').textContent.startsWith(t), text);
+  const sent = (text) => page.waitForFunction((t) => document.querySelector('[data-zapfix]').shadowRoot.querySelector('.msg').textContent.startsWith(t), text);
   const write = async (sel, text) => {
     if ((await sr('[data-act="pick"]').getAttribute('aria-pressed')) !== 'true') await page.keyboard.press('Alt+KeyP');
     await page.click(sel);

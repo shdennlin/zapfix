@@ -1,5 +1,5 @@
 {
-  "name": "ui-pick",
+  "name": "zapfix",
   "version": "0.0.1",
   "description": "Pick elements on your dev page, write a note on each, and let Claude Code work through them.",
   "author": { "name": "Shawn Lin" },

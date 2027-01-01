@@ -21,7 +21,7 @@ function run(...argv: string[]) {
   const code = main(argv, { cwd: root, out: (t) => out.push(t), err: (t) => err.push(t), now: NOW });
   return { code, out: out.join('\n'), err: err.join('\n') };
 }
-const statePath = (b = 1) => join(root, `.ui-pick/batches/${b}/state.json`);
+const statePath = (b = 1) => join(root, `.zapfix/batches/${b}/state.json`);
 const state = (b = 1) => JSON.parse(readFileSync(statePath(b), 'utf8'));
 const fixAndVerify = (id: string) => {
   run('mark', id, 'fixed', '--summary', 'c');
@@ -30,7 +30,7 @@ const fixAndVerify = (id: string) => {
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pick-cli-'));
-  writeBatch(root, '.ui-pick', batch(), NOW);
+  writeBatch(root, '.zapfix', batch(), NOW);
 });
 
 describe('the sender writes progress', () => {
@@ -41,7 +41,7 @@ describe('the sender writes progress', () => {
   it('does not touch the progress of the batches before it', () => {
     run('mark', '1', 'reviewed', '--summary', 'plan');
     const before = readFileSync(statePath(1), 'utf8');
-    writeBatch(root, '.ui-pick', batch('B2'), NOW);
+    writeBatch(root, '.zapfix', batch('B2'), NOW);
     expect(readFileSync(statePath(1), 'utf8')).toBe(before);
     expect(state(2).notes['3'].status).toBe('new');
   });
@@ -49,7 +49,7 @@ describe('the sender writes progress', () => {
 
 describe('several batches', () => {
   beforeEach(() => {
-    writeBatch(root, '.ui-pick', batch('B2'), NOW); // #3 and #4
+    writeBatch(root, '.zapfix', batch('B2'), NOW); // #3 and #4
   });
   it('mark finds the batch of a note by its number alone', () => {
     const first = readFileSync(statePath(1), 'utf8');
@@ -84,7 +84,7 @@ describe('several batches', () => {
 
 describe('drop', () => {
   it('ends notes, in any batch, and next no longer gives them', () => {
-    writeBatch(root, '.ui-pick', batch('B2'), NOW);
+    writeBatch(root, '.zapfix', batch('B2'), NOW);
     expect(run('drop', '1', '3', '--summary', 'changed my mind').out).toBe('#1 → dropped\n#3 → dropped');
     expect(state(1).notes['1']).toMatchObject({ status: 'dropped', summary: 'changed my mind' });
     expect(state(2).notes['3'].status).toBe('dropped');
@@ -128,8 +128,8 @@ describe('status', () => {
   });
   it('says that the files of the first version are not read', () => {
     const old = mkdtempSync(join(tmpdir(), 'pick-old-'));
-    mkdirSync(join(old, '.ui-pick'));
-    writeFileSync(join(old, '.ui-pick/inbox.json'), '{}');
+    mkdirSync(join(old, '.zapfix'));
+    writeFileSync(join(old, '.zapfix/inbox.json'), '{}');
     const err: string[] = [];
     expect(main(['status'], { cwd: old, out: () => {}, err: (t) => err.push(t) })).toBe(1);
     expect(err.join()).toMatch(/inbox\.json .*older version.*not read/);
@@ -181,7 +181,7 @@ describe('mark', () => {
     expect(state().notes['2'].status).toBe('new');
   });
   it.each([
-    [['mark'], /Usage: ui-pick mark/],
+    [['mark'], /Usage: zapfix mark/],
     [['mark', 'one', 'fixed'], /not a note number/],
     [['mark', '1', 'done'], /Unknown status "done"/],
     [['mark', '1', 'new'], /back to "new"/],
@@ -189,8 +189,8 @@ describe('mark', () => {
     [['mark', '1', 'fixed'], /needs --summary/],
     [['mark', '7', 'fixed', '--summary', 's'], /No note #7/],
     [['mark', '1', 'fixed', '--summary'], /--summary needs a value/],
-    [['mark', '1', 'dropped'], /ui-pick drop 1/],
-    [['drop'], /Usage: ui-pick drop/],
+    [['mark', '1', 'dropped'], /zapfix drop 1/],
+    [['drop'], /Usage: zapfix drop/],
     [['drop', 'one'], /not a note number/],
     [['status', '--wat'], /Unknown option --wat/],
     [['frobnicate'], /Unknown command "frobnicate"/],
@@ -218,7 +218,7 @@ describe('help', () => {
     expect(run().code).toBe(1);
     const r = run('help');
     expect(r.code).toBe(0);
-    expect(r.out).toContain('ui-pick status');
-    expect(r.out).toContain('ui-pick mark <id> <status>');
+    expect(r.out).toContain('zapfix status');
+    expect(r.out).toContain('zapfix mark <id> <status>');
   });
 });

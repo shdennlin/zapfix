@@ -3,16 +3,16 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BadBatch, MAX_BODY_BYTES, isLocalHost, parseBatch, writeBatch } from './handler.js';
 
-export interface UiPickOptions {
-  /** Where the batches are written, relative to the project root. Default ".ui-pick". */
+export interface ZapfixOptions {
+  /** Where the batches are written, relative to the project root. Default ".zapfix". */
   dir?: string;
   /** The key that toggles pick mode together with Alt. Default "KeyP". */
   toggleCode?: string;
 }
 
-const VIRTUAL = 'virtual:ui-pick/client';
+const VIRTUAL = 'virtual:zapfix/client';
 const RESOLVED = '\0' + VIRTUAL;
-const ENDPOINT = '/__ui-pick';
+const ENDPOINT = '/__zapfix';
 // SvelteKit has no index.html to inject into: its client entry is the first module the page loads.
 const KIT_ENTRY = /\/@sveltejs\/kit\/src\/runtime\/client\/entry\.js$/;
 
@@ -34,11 +34,11 @@ export async function canHold(resolve: (id: string) => Promise<{ id: string } | 
 export const startCall = (options: object, hold: boolean) => `start(${JSON.stringify(options)}${hold ? ', import.meta.hot' : ''});`;
 
 /** Dev only: injects the picker into the page and receives the batches it sends. */
-export function uiPick(options: UiPickOptions = {}): Plugin {
-  const dir = options.dir ?? '.ui-pick';
+export function zapfix(options: ZapfixOptions = {}): Plugin {
+  const dir = options.dir ?? '.zapfix';
   let root = process.cwd();
   return {
-    name: 'ui-pick',
+    name: 'zapfix',
     apply: 'serve',
     configResolved(config) {
       root = config.root;
@@ -94,4 +94,4 @@ export function uiPick(options: UiPickOptions = {}): Plugin {
   };
 }
 
-export default uiPick;
+export default zapfix;

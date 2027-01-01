@@ -1,5 +1,5 @@
 node_modules
 dist
-.ui-pick
+.zapfix
 test/.tmp-*
 test/frameworks/*/.tmp-*

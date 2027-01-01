@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { uiPick } from '../../dist/vite/index.js';
+import { zapfix } from '../../dist/vite/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -48,14 +48,14 @@ async function run(name, port, browser) {
     const config = join(root, 'vite.config.js');
     server = await vite.createServer({
       root, configFile: existsSync(config) && config, cacheDir: join(root, '.vite'), logLevel: 'error',
-      plugins: [uiPick()], server: { port, strictPort: true },
+      plugins: [zapfix()], server: { port, strictPort: true },
     });
     await server.listen();
     page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
     page.setDefaultTimeout(8000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    const sr = (sel) => page.locator(`[data-ui-pick] >> ${sel}`);
+    const sr = (sel) => page.locator(`[data-zapfix] >> ${sel}`);
     const area = sr('textarea');
     const card = join(root, app.card);
     const original = readFileSync(card, 'utf8');
@@ -114,9 +114,9 @@ async function run(name, port, browser) {
     await page.keyboard.type('tence');
     await page.keyboard.press('Control+Enter');
     await sr('[data-act="send"]').click();
-    await page.waitForFunction(() => document.querySelector('[data-ui-pick]').shadowRoot.querySelector('.msg').textContent.startsWith('Sent 2'));
+    await page.waitForFunction(() => document.querySelector('[data-zapfix]').shadowRoot.querySelector('.msg').textContent.startsWith('Sent 2'));
 
-    const { notes } = JSON.parse(readFileSync(join(root, '.ui-pick/batches/1/notes.json'), 'utf8'));
+    const { notes } = JSON.parse(readFileSync(join(root, '.zapfix/batches/1/notes.json'), 'utf8'));
     assert.deepEqual(notes.map((n) => n.text), ['Smaller', 'half a sentence']);
     assert.deepEqual(notes[0].source, expected(edited), 'the source as the README tells it for this framework');
     assert.equal(notes[0].target.selector, '#app > section > h2');
