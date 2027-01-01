@@ -10,20 +10,14 @@ Pick elements on your dev page, write a short note on each, and send them all at
 | --- | --- | --- |
 | ![A card names the component, file and line of the hovered element](docs/images/pick.png) | ![Two numbered pins and an open note box](docs/images/notes.png) | ![A notice says the page has updates, with an Apply now button](docs/images/updates-held.png) |
 
-0. A round button floats in the corner of the page (click: open or fold · drag: move · double-click: back to the corner). It also holds **Help** (shortcuts) and **Settings** (copy the sentence after sending, keep the notes on the page, fold after sending, hold page updates, reset position).
-1. Press **Alt+P** (or the crosshair button). Hover an element: a small card shows its component, source file and line, and its size.
-1b. Not the element you meant? While picking, **↑** goes to the parent, **↓** back down (to where you came from, else the first child), **←/→** to the previous/next sibling, and **Enter** selects the highlighted one. Elements with no box are walked through, the keys never scroll the page, and a little mouse shake does not undo your choice.
-1c. Above the note box the path to the element is shown (`body › main › section.card › h2`). Click a layer, or press **Alt+↑ / Alt+↓** in the note box, to make that layer the target instead; the layers you went up from stay in the list so you can go back down. (A note that already exists keeps its target.)
-2. Click it, type what should change, press **⌘/Ctrl+Enter**. A numbered pin stays on the element. Repeat.
-3. Press **Alt+Enter** (or Send). The notes are written to a folder of their own, `.pick-notes/batches/<n>/`, and a sentence to paste into your AI chat is copied to the clipboard.
+## Install
 
-Notes you have not sent yet, and the text you are typing, are kept for the tab (`sessionStorage`): they survive a reload and hot updates while your AI edits the code. Each pin finds its element again by selector and text. When the element is gone, or it is not clear which one it is, the note stays in a list above the dock, marked "not found on the page now"; you can still edit and send it.
+It needs Vite. It is not on npm yet, so build it and link it into your app:
 
-While you pick or write, the page is not updated under you: hot updates and full reloads wait, and the dock says so. They are applied when you leave pick mode (or close the note box) and after a send; **Apply now** lets them in at once. Only this tab waits. It needs Vite 6.3 or later (older ones update the page as always) and can be turned off in Settings. The page you see may be behind the code, so the line of a note written then may be too.
-
-Dev only: it is injected by a Vite plugin that applies to `vite serve`, never to a build.
-
-## Use (Vite, SvelteKit, React + Vite)
+```sh
+cd /path/to/pick-notes && bun install && bun run build
+cd /path/to/your-app && ln -s /path/to/pick-notes node_modules/pick-notes
+```
 
 ```js
 // vite.config.js
@@ -31,9 +25,66 @@ import { pickNotes } from 'pick-notes/vite';
 export default { plugins: [pickNotes() /* , sveltekit() or react() */] };
 ```
 
-Options: `dir` (default `.pick-notes`), `toggleCode` (default `KeyP`, with Alt).
+The `/pick` skill for Claude Code, once for every project (or into `<project>/.claude/skills/pick`):
 
-## Versions
+```sh
+cp -R /path/to/pick-notes/skills/pick ~/.claude/skills/pick
+```
+
+## Use
+
+1. **Alt+P**, click an element.
+2. Type the change, **⌘/Ctrl+Enter**. Repeat.
+3. **Alt+Enter** to send.
+
+Then in your AI chat:
+
+| Command | What it does |
+| --- | --- |
+| `/pick` | Reads the notes and plans. Changes nothing. |
+| `/pick fix` | Makes the changes and checks them. |
+| `/pick status` | Shows where each note stands. |
+
+Without the skill, paste the sentence that was copied when you sent. It is dev only: nothing of it ends up in a build.
+
+## More
+
+<details>
+<summary>All shortcuts and picking details</summary>
+
+| Key or action | What it does |
+| --- | --- |
+| **Alt+P**, or the crosshair button | Start or stop picking |
+| **↑** / **↓** | While picking: parent, or back down (else the first child) |
+| **←** / **→** | While picking: previous or next sibling |
+| **Enter** | While picking: select the highlighted element |
+| **Alt+↑** / **Alt+↓** | In the note box: make the parent or child layer the target |
+| **⌘/Ctrl+Enter** | Add the note |
+| **Alt+Enter**, or Send | Send all notes |
+| **Esc** | Stop picking or close |
+| Round button | Click: open or fold · drag: move · double-click: back to the corner |
+
+Elements with no box are walked through, the arrow keys never scroll the page, and a little mouse shake does not undo your choice. The path above the note box (`body › main › section.card › h2`) is clickable, and the layers you went up from stay in the list so you can go back down. A note that already exists keeps its target.
+
+A round button floats in the corner of the page. It also holds **Help** (shortcuts) and **Settings** (copy the sentence after sending, keep the notes on the page, fold after sending, hold page updates, reset position).
+
+</details>
+
+<details>
+<summary>What happens while your AI edits</summary>
+
+Notes you have not sent yet, and the text you are typing, are kept for the tab (`sessionStorage`): they survive a reload and hot updates while your AI edits the code. Each pin finds its element again by selector and text. When the element is gone, or it is not clear which one it is, the note stays in a list above the dock, marked "not found on the page now"; you can still edit and send it.
+
+While you pick or write, the page is not updated under you: hot updates and full reloads wait, and the dock says so. They are applied when you leave pick mode (or close the note box) and after a send; **Apply now** lets them in at once. Only this tab waits. It needs Vite 6.3 or later (older ones update the page as always) and can be turned off in Settings. The page you see may be behind the code, so the line of a note written then may be too.
+
+A send is written to a folder of its own, `.pick-notes/batches/<n>/`.
+
+</details>
+
+<details>
+<summary>Options and Vite versions</summary>
+
+Options: `dir` (default `.pick-notes`), `toggleCode` (default `KeyP`, with Alt).
 
 It needs Vite: the picker comes in through a Vite plugin, so a page served by something else cannot use it.
 
@@ -42,9 +93,12 @@ It needs Vite: the picker comes in through a Vite plugin, so a page served by so
 | 6.3 and later, 7, 8 | yes | yes |
 | 5, 6.0 to 6.2 | yes | no: the page updates as always, your notes are kept |
 
-Tested with Vite 5.4, 6.2, 6.4 and 8.4, and tried by hand with 7.3. How exactly a note names the source depends on the framework, see below.
+Tested with Vite 5.4, 6.2, 6.4 and 8.4, and tried by hand with 7.3. How exactly a note names the source depends on the framework (next section).
 
-## What a note holds
+</details>
+
+<details>
+<summary>What a note holds, by framework</summary>
 
 The text you wrote, the element's source (`file:line:column` and the component chain where the framework's dev build says so), its test id and selector, class names, text, and box.
 
@@ -56,7 +110,10 @@ The text you wrote, the element's source (`file:line:column` and the component c
 | Vue 3 | file (the single-file component, no line), component chain |
 | anything else | test id, selector, text, box |
 
-## Follow the notes (v2): state, CLI and the /pick skill
+</details>
+
+<details>
+<summary>Note states, CLI and the /pick skill</summary>
 
 Every send is kept apart, so you can go on writing notes while your AI works on the earlier ones:
 
@@ -80,28 +137,29 @@ Rules the CLI enforces: `verified` needs `--evidence` and only follows `fixed`; 
 
 The files of the first version (`inbox.json`, `inbox.md`, `state.json`, `history/`) are not read any more, and not removed either.
 
-`skills/pick/SKILL.md` is a Claude Code skill for it: `/pick` (or `/pick review`) reads each note's source, writes a plan and **changes nothing**, `/pick fix` edits and verifies with the project's own checks, `/pick status` shows progress. Install it by copying the folder:
-
-```
-cp -R skills/pick ~/.claude/skills/pick        # for every project
-cp -R skills/pick <project>/.claude/skills/pick # for one project
-```
+`skills/pick/SKILL.md` is a Claude Code skill for it: `/pick` (or `/pick review`) reads each note's source, writes a plan and **changes nothing**, `/pick fix` edits and verifies with the project's own checks, `/pick status` shows progress.
 
 Not yet: asking you to accept or reject a fixed note on the page, `/pick retry`, an MCP server, a Codex version.
 
-## Dialogs and popovers
+</details>
+
+<details>
+<summary>Dialogs, popovers and safety</summary>
 
 A native `<dialog>` opened with `showModal()` lives in the browser's top layer, above every `z-index`, and makes the rest of the page inert. The picker lives in the top layer too, moves into the open modal dialog (so it can be used there) and back out when it closes, and is raised again when a `[popover]` opens after it. Escape, when the picker uses it, does not also close your dialog.
 
-## Safety
-
 The receiving endpoint exists only in the dev server, answers only requests addressed to `localhost`/`127.0.0.1`/`[::1]`, caps the body at 256 KB and 100 notes, and writes only under `dir`, whose `.gitignore` is `*`.
 
-## Develop
+</details>
+
+<details>
+<summary>Develop</summary>
 
 `bunx vitest run` (unit, CLI, skill); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
 
-`bun run e2e:frameworks` does the same steps with React 19, React 18, Vue and plain JavaScript, and checks how exactly each one names the source (the table above); on Vite 5.4 and 6.2 it checks that holding updates is left out. One or some of them: `bun run e2e:frameworks react19 vue` (`react19`, `react18`, `vue`, `js`, `vite54`, `vite62`). They live in `test/frameworks` with a `package.json` and lockfile of their own, installed by that command.
+`bun run e2e:frameworks` does the same steps with React 19, React 18, Vue and plain JavaScript, and checks how exactly each one names the source (the table under "What a note holds, by framework"); on Vite 5.4 and 6.2 it checks that holding updates is left out. One or some of them: `bun run e2e:frameworks react19 vue` (`react19`, `react18`, `vue`, `js`, `vite54`, `vite62`). They live in `test/frameworks` with a `package.json` and lockfile of their own, installed by that command.
+
+</details>
 
 ## License
 
