@@ -46,7 +46,7 @@ and `await zapfixPlugin()` as one entry of `plugins`. A config written as `defin
 
 ## 4. The skill for the notes
 
-When you run from the plugin, the pick skill is already there (`/zapfix:pick` in Claude Code, `$zapfix:pick` in Codex): copy nothing. Without the plugin, copy `<zapfix folder>/skills/pick` to `<app>/.claude/skills/pick` for Claude Code, or `<app>/.agents/skills/pick` for Codex.
+When you run from the plugin, the pick skill is already there (`/zapfix:pick` in Claude Code, `$zapfix:pick` in Codex): copy nothing. Without the plugin, copy `<zapfix folder>/plugin/skills/pick` to `<app>/.claude/skills/pick` for Claude Code, or `<app>/.agents/skills/pick` for Codex.
 
 ## 5. Check, then report
 

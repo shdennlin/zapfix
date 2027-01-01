@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { COMMANDS } from '../src/cli/index.js';
 import { STATUSES } from '../src/state/state.js';
 
-const skill = readFileSync('skills/pick/SKILL.md', 'utf8');
+const skill = readFileSync('plugin/skills/pick/SKILL.md', 'utf8');
 const front = /^---\n([\s\S]*?)\n---\n/.exec(skill)?.[1] ?? '';
 
-describe('skills/pick/SKILL.md', () => {
+describe('plugin/skills/pick/SKILL.md', () => {
   it('is a skill named pick that only runs when the user types /pick', () => {
     expect(front).toMatch(/^name: pick$/m);
     expect(front).toMatch(/^description: .{40,}/m);

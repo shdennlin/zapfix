@@ -6,10 +6,7 @@
   "license": "MIT",
   "files": [
     "dist",
-    "skills",
-    ".claude-plugin",
-    ".codex-plugin",
-    ".agents"
+    "plugin"
   ],
   "exports": {
     "./vite": {

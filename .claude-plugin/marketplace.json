@@ -4,7 +4,7 @@
   "plugins": [
     {
       "name": "zapfix",
-      "source": "./",
+      "source": "./plugin",
       "description": "The /zapfix:pick and /zapfix:setup skills."
     }
   ]

@@ -50,14 +50,14 @@ Then, in a Codex chat opened in your app's project:
 $zapfix:setup ~/zapfix
 ```
 
-Without the plugin, copy the skills into the project instead: `cp -R ~/zapfix/skills/. <app>/.agents/skills/`, then use `$setup` and `$pick`.
+Without the plugin, copy the skills into the project instead: `cp -R ~/zapfix/plugin/skills/. <app>/.agents/skills/`, then use `$setup` and `$pick`.
 
 ### With another AI assistant
 
 Paste this into a chat opened in your app's project:
 
 ```text
-Install zapfix from ~/zapfix into this project. Follow ~/zapfix/skills/setup/SKILL.md.
+Install zapfix from ~/zapfix into this project. Follow ~/zapfix/plugin/skills/setup/SKILL.md.
 ```
 
 <details>
@@ -85,7 +85,7 @@ async function zapfixPlugin() {
 export default { plugins: [/* sveltekit(), react(), … */ await zapfixPlugin()] };
 ```
 
-The `/pick` skill without the plugin: `cp -R ~/zapfix/skills/pick ~/.claude/skills/pick`.
+The `/pick` skill without the plugin: `cp -R ~/zapfix/plugin/skills/pick ~/.claude/skills/pick`.
 
 </details>
 
@@ -222,7 +222,7 @@ Rules the CLI enforces: `verified` needs `--evidence` and only follows `fixed`; 
 
 The files of the first version (`inbox.json`, `inbox.md`, `state.json`, `history/`) are not read any more, and not removed either.
 
-`skills/pick/SKILL.md` is a Claude Code skill for it: `/pick` (or `/pick review`) reads each note's source, writes a plan and **changes nothing**, `/pick fix` edits and verifies with the project's own checks, `/pick status` shows progress.
+`plugin/skills/pick/SKILL.md` is the skill for it: `/pick` (or `/pick review`) reads each note's source, writes a plan and **changes nothing**, `/pick fix` edits and verifies with the project's own checks, `/pick status` shows progress.
 
 Not yet: asking you to accept or reject a fixed note on the page, `/pick retry`, an MCP server.
 
