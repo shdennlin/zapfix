@@ -1,5 +1,6 @@
 # zapfix
 
+[![npm](https://img.shields.io/npm/v/zapfix)](https://www.npmjs.com/package/zapfix)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Vite 5 or later](https://img.shields.io/badge/vite-%E2%89%A5%205-646cff?logo=vite&logoColor=white)
 ![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)
@@ -17,11 +18,7 @@ Pick elements on your dev page, write a short note on each, and send them all at
 
 ## Install
 
-You need Vite 5 or later. zapfix is not on npm yet, so your app links to a copy of this repository. Get it once:
-
-```sh
-git clone https://github.com/shdennlin/zapfix.git ~/zapfix
-```
+You need Vite 5 or later.
 
 ### With Claude Code (recommended)
 
@@ -35,10 +32,10 @@ Add this repository as a plugin marketplace and install the plugin:
 Then open your app's project and let Claude set it up:
 
 ```text
-/zapfix:setup ~/zapfix
+/zapfix:setup
 ```
 
-It builds zapfix, links it into your app, adds it to `vite.config` and checks the result.
+It installs the `zapfix` package, adds it to `vite.config` and checks the result.
 
 ### With Codex
 
@@ -52,51 +49,26 @@ codex plugin add zapfix@zapfix
 Then, in a Codex chat opened in your app's project:
 
 ```text
-$zapfix:setup ~/zapfix
+$zapfix:setup
 ```
 
-Without the plugin, copy the skills into the project instead: `cp -R ~/zapfix/plugin/skills/. <app>/.agents/skills/`, then use `$setup` and `$pick`.
-
-### With another AI assistant
-
-Paste this into a chat opened in your app's project:
-
-```text
-Install zapfix from ~/zapfix into this project. Follow ~/zapfix/plugin/skills/setup/SKILL.md.
-```
-
-<details>
-<summary>By hand</summary>
+### By hand
 
 ```sh
-cd ~/zapfix && bun install && bun run build
-cd /path/to/your-app && ln -s ~/zapfix node_modules/zapfix
+npm i -D zapfix   # or: bun add -d zapfix
 ```
-
-The link exists only on your machine, so load the plugin in a way that other machines and CI can skip:
 
 ```js
 // vite.config.js
-async function zapfixPlugin() {
-  if (process.env.ZAPFIX !== '1') return null;
-  try {
-    const specifier = 'zapfix/vite';
-    return (await import(/* @vite-ignore */ specifier)).zapfix();
-  } catch (e) {
-    console.warn('ZAPFIX=1 but zapfix could not be loaded:', e.message);
-    return null;
-  }
-}
-export default { plugins: [/* sveltekit(), react(), … */ await zapfixPlugin()] };
+import { zapfix } from 'zapfix/vite';
+export default { plugins: [zapfix() /* , sveltekit() or react() */] };
 ```
 
-The `/pick` skill without the plugin: `cp -R ~/zapfix/plugin/skills/pick ~/.claude/skills/pick`.
-
-</details>
+The skills without the plugin, from your app's folder: `cp -R node_modules/zapfix/plugin/skills/pick .claude/skills/` for Claude Code, or `.agents/skills/` for Codex (then `/pick` or `$pick`). With another AI assistant, ask it to follow `node_modules/zapfix/plugin/skills/setup/SKILL.md`.
 
 ## Use
 
-1. Start your dev server with `ZAPFIX=1`, for example `ZAPFIX=1 npm run dev`.
+1. Start your dev server as usual.
 2. On the page: **Alt+P** and click an element.
 3. Type the change, **⌘/Ctrl+Enter**. Repeat for each thing you want changed.
 4. **Alt+Enter** to send.
@@ -118,7 +90,7 @@ Checked on 2027-01-02, from each project's README; none of the others was instal
 
 | Tool | Works with | Install | Notes reach your AI by | Screenshots | Progress per note | Stars · last push |
 | --- | --- | --- | --- | --- | --- | --- |
-| **zapfix** | Vite 5+ (Svelte, React, Vue, plain JS) | clone, plugin, then a setup skill (not on npm yet) | files in the project + skill, or paste | no | yes, with evidence | new |
+| **zapfix** | Vite 5+ (Svelte, React, Vue, plain JS) | npm, then a Vite plugin (a setup skill does both) | files in the project + skill, or paste | no | yes, with evidence | new |
 | [React Grab](https://github.com/aidenybai/react-grab) | React | one command: `npx grab@latest init` | copy one element (⌘C), paste | — | — | 7.8k · 2026-12-11 |
 | [Agentation](https://github.com/benjitaylor/agentation) | React 18+ | npm, then add a component | paste, or MCP | — | — | 5.8k · 2026-12-05 |
 | [Instruckt](https://github.com/joshcirre/instruckt) | Vue, Svelte, React, Livewire | npm, then a Vite plugin (Composer for Laravel) | paste, files, or MCP (Laravel, Tauri) | yes | notes can be dismissed | 66 · 2026-03-25 |

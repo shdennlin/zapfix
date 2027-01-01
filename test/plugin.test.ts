@@ -27,11 +27,12 @@ describe('the Claude Code plugin', () => {
     }
   });
 
-  it('sets a project up so that it still builds where zapfix is not linked', () => {
+  it('sets a project up from npm, with a plain import and no link to a local copy', () => {
     const setup = readFileSync('plugin/skills/setup/SKILL.md', 'utf8');
-    expect(setup).toContain('await import');
-    expect(setup).toContain('ZAPFIX');
-    expect(setup).not.toMatch(/^import \{ zapfix \}/m);
+    expect(setup).toContain('bun add -d zapfix');
+    expect(setup).toContain('npm i -D zapfix');
+    expect(setup).toMatch(/^import \{ zapfix \} from 'zapfix\/vite';$/m);
+    expect(setup).not.toMatch(/ln -s|ZAPFIX=1|await import/);
   });
 
   it('tells the agent the command name it has as a plugin', () => {
