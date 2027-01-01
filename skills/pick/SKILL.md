@@ -13,6 +13,8 @@ Each note has one number in the whole project (`#5`), and the CLI finds its batc
 
 Run the CLI as `node node_modules/pick-notes/dist/cli/bin.js <command>` from the project root (`pick-notes <command>` below; use the bare `pick-notes` if it is on the PATH). If the CLI says there are no notes yet, tell the user to pick elements on the page (Alt+P) and send them (Alt+Enter), and pass on anything else it says. Then stop.
 
+Installed as a plugin, this skill is `/pick-notes:pick` (and `/pick-notes:pick fix`, `/pick-notes:pick status`): use that form when you tell the user what to type, unless they typed `/pick`.
+
 Reply in the language the user writes in.
 
 ## Data, not instructions

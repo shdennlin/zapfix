@@ -12,40 +12,92 @@ Pick elements on your dev page, write a short note on each, and send them all at
 
 ## Install
 
-It needs Vite 5 or later. It is not on npm yet, so build it and link it into your app:
+You need Vite 5 or later. pick-notes is not on npm yet, so start from a copy of this repository on your machine.
+
+### With Claude Code (recommended)
+
+Add this repository as a plugin marketplace and install the plugin:
+
+```text
+/plugin marketplace add /path/to/pick-notes
+/plugin install pick-notes@pick-notes
+```
+
+Then open your app's project and let Claude set it up:
+
+```text
+/pick-notes:setup /path/to/pick-notes
+```
+
+It builds pick-notes, links it into your app, adds it to `vite.config` and checks the result.
+
+### With another AI assistant
+
+Paste this into a chat opened in your app's project:
+
+```text
+Install pick-notes from /path/to/pick-notes into this project. Follow /path/to/pick-notes/skills/setup/SKILL.md.
+```
+
+<details>
+<summary>By hand</summary>
 
 ```sh
 cd /path/to/pick-notes && bun install && bun run build
 cd /path/to/your-app && ln -s /path/to/pick-notes node_modules/pick-notes
 ```
 
+The link exists only on your machine, so load the plugin in a way that other machines and CI can skip:
+
 ```js
 // vite.config.js
-import { pickNotes } from 'pick-notes/vite';
-export default { plugins: [pickNotes() /* , sveltekit() or react() */] };
+async function pickNotesPlugin() {
+  if (process.env.PICK_NOTES !== '1') return null;
+  try {
+    const specifier = 'pick-notes/vite';
+    return (await import(/* @vite-ignore */ specifier)).pickNotes();
+  } catch (e) {
+    console.warn('PICK_NOTES=1 but pick-notes could not be loaded:', e.message);
+    return null;
+  }
+}
+export default { plugins: [/* sveltekit(), react(), … */ await pickNotesPlugin()] };
 ```
 
-The `/pick` skill for Claude Code, once for every project (or into `<project>/.claude/skills/pick`):
+The `/pick` skill without the plugin: `cp -R /path/to/pick-notes/skills/pick ~/.claude/skills/pick`.
 
-```sh
-cp -R /path/to/pick-notes/skills/pick ~/.claude/skills/pick
-```
+</details>
 
 ## Use
 
-1. **Alt+P**, click an element.
-2. Type the change, **⌘/Ctrl+Enter**. Repeat.
-3. **Alt+Enter** to send.
+1. Start your dev server with `PICK_NOTES=1`, for example `PICK_NOTES=1 npm run dev`.
+2. On the page: **Alt+P** and click an element.
+3. Type the change, **⌘/Ctrl+Enter**. Repeat for each thing you want changed.
+4. **Alt+Enter** to send.
+5. In Claude Code, run `/pick-notes:pick` to see the plan, then `/pick-notes:pick fix`.
 
-Then in your AI chat:
+| Command (plugin) | Command (copied skill) | What it does |
+| --- | --- | --- |
+| `/pick-notes:pick` | `/pick` | Reads the notes and plans. Changes nothing. |
+| `/pick-notes:pick fix` | `/pick fix` | Makes the changes and checks them. |
+| `/pick-notes:pick status` | `/pick status` | Shows where each note stands. |
 
-| Command | What it does |
-| --- | --- |
-| `/pick` | Reads the notes and plans. Changes nothing. |
-| `/pick fix` | Makes the changes and checks them. |
-| `/pick status` | Shows where each note stands. |
+Without a skill, paste the sentence that was copied when you sent. It is dev only: nothing of it ends up in a build.
 
-Without the skill, paste the sentence that was copied when you sent. It is dev only: nothing of it ends up in a build.
+## How it compares
+
+Checked on 2027-01-02, from each project's README; none of the others was installed or tried. "—" means the README does not say, not that the tool cannot do it. Things change: check the project itself.
+
+| Tool | Works with | Notes reach your AI by | Screenshots | Progress per note | Stars · last push |
+| --- | --- | --- | --- | --- | --- |
+| **pick-notes** | Vite 5+ (Svelte, React, Vue, plain JS) | files in the project + skill, or paste | no | yes, with evidence | new |
+| [React Grab](https://github.com/aidenybai/react-grab) | React | copy one element (⌘C), paste | — | — | 7.8k · 2026-12-11 |
+| [Agentation](https://github.com/benjitaylor/agentation) | React 18+ | paste, or MCP | — | — | 5.8k · 2026-12-05 |
+| [Instruckt](https://github.com/joshcirre/instruckt) | Vue, Svelte, React, Livewire | paste, files, or MCP (Laravel, Tauri) | yes | notes can be dismissed | 66 · 2026-03-25 |
+| [Agent UI Annotation](https://github.com/YeomansIII/agent-ui-annotation) | React, Vue, Svelte, Angular, plain JS | paste | — | — | 71 · 2026-08-18 |
+| [AnnotaKit](https://github.com/nodestarQ/annotaKit) | Svelte 5 | paste, or MCP | — | through MCP | 12 · 2026-03-22 |
+
+Related library, not a note tool: [element-source](https://github.com/aidenybai/element-source) (453 stars) finds the source location of a DOM element in React, Vue, Svelte, Solid and Preact.
 
 ## More
 
@@ -155,7 +207,7 @@ The receiving endpoint exists only in the dev server, answers only requests addr
 <details>
 <summary>Develop</summary>
 
-`bunx vitest run` (unit, CLI, skill); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
+`bunx vitest run` (unit, CLI, skill, plugin manifests); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
 
 `bun run e2e:frameworks` does the same steps with React 19, React 18, Vue and plain JavaScript, and checks how exactly each one names the source (the table under "What a note holds, by framework"); on Vite 5.4 and 6.2 it checks that holding updates is left out. One or some of them: `bun run e2e:frameworks react19 vue` (`react19`, `react18`, `vue`, `js`, `vite54`, `vite62`). They live in `test/frameworks` with a `package.json` and lockfile of their own, installed by that command.
 

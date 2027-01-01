@@ -1,0 +1,8 @@
+{
+  "name": "pick-notes",
+  "version": "0.0.1",
+  "description": "Pick elements on your dev page, write a note on each, and let Claude Code work through them.",
+  "author": { "name": "Shawn Lin" },
+  "license": "MIT",
+  "keywords": ["vite", "ui-feedback", "svelte", "react", "vue"]
+}

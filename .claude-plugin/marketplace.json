@@ -1,0 +1,11 @@
+{
+  "name": "pick-notes",
+  "owner": { "name": "Shawn Lin" },
+  "plugins": [
+    {
+      "name": "pick-notes",
+      "source": "./",
+      "description": "The /pick-notes:pick and /pick-notes:setup skills."
+    }
+  ]
+}
