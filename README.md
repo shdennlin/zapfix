@@ -12,7 +12,7 @@ Pick elements on your dev page, write a short note on each, and send them all at
 
 ## Install
 
-It needs Vite. It is not on npm yet, so build it and link it into your app:
+It needs Vite 5 or later. It is not on npm yet, so build it and link it into your app:
 
 ```sh
 cd /path/to/pick-notes && bun install && bun run build
@@ -86,7 +86,7 @@ A send is written to a folder of its own, `.pick-notes/batches/<n>/`.
 
 Options: `dir` (default `.pick-notes`), `toggleCode` (default `KeyP`, with Alt).
 
-It needs Vite: the picker comes in through a Vite plugin, so a page served by something else cannot use it.
+It needs Vite 5 or later (declared in `peerDependencies`): the picker comes in through a Vite plugin, so a page served by something else cannot use it. Vite 4 and older are not tested.
 
 | Vite | Pick, write and send | Hold page updates while you pick or write |
 | --- | --- | --- |

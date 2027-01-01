@@ -21,6 +21,9 @@
     "e2e": "bun run build && node test/e2e/svelte.e2e.mjs && node test/e2e/draft.e2e.mjs && node test/e2e/hold.e2e.mjs svelte && node test/e2e/hold.e2e.mjs kit",
     "e2e:frameworks": "bun run build && bun install --cwd test/frameworks --frozen-lockfile && node test/frameworks/run.mjs"
   },
+  "peerDependencies": {
+    "vite": ">=5"
+  },
   "devDependencies": {
     "@sveltejs/kit": "2.70.4",
     "@sveltejs/vite-plugin-svelte": "5.1.1",
