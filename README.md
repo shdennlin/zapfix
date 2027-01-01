@@ -2,9 +2,9 @@
 
 Pick elements on your dev page, write a short note on each, and send them all at once to your AI coding assistant.
 
-![Two notes are written on a page and sent, then the title gets smaller and the button turns blue](docs/images/demo.gif)
+![Two notes are written on a page and sent, a terminal runs the fix command, then the title gets smaller and the button turns blue](docs/images/demo.gif)
 
-<sub>In the recording the last step, the edit your AI would make, is done by a script.</sub>
+<sub>The page and the picker are real. The terminal and the edits your AI would make are scripted for the recording.</sub>
 
 | Hover to see the source | Write a note on each element | Updates wait while you write |
 | --- | --- | --- |

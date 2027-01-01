@@ -95,6 +95,7 @@ try {
   // The page's own widgets must not see the pointer in pick mode (menus open on pointerdown) ...
   await page.click('.go');
   assert.equal(await page.evaluate(() => window.__pointerdown ?? false), false, 'the page got no pointerdown while picking');
+  assert.equal(await page.locator('[data-zapfix] >> .card').isVisible(), false, 'the hover card is put away while a note box is open');
   // ... and the note box stays above a page layer with a huge z-index.
   const covered = await page.evaluate(() => {
     const host = document.querySelector('[data-zapfix]');

@@ -429,6 +429,7 @@ export function start(options: StartOptions, hot?: Hot) {
   /** `el` is null for a note whose element is not on the page; `saved` is a note box from before a reload. */
   function openPopover(el: Element | null, id: number | null, saved?: OpenNote) {
     closePopover();
+    card.style.display = 'none'; // the note box names the element itself; the hover card would only cover it
     const note = id === null ? null : (collector.list().find((n) => n.id === id) ?? null);
     // What is known of the element, also while the element itself is away.
     let facts: Pick<Note, 'source' | 'target' | 'page'> | null = saved ?? note;
