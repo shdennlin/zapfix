@@ -2,6 +2,14 @@
 
 Pick elements on your dev page, write a short note on each, and send them all at once to your AI coding assistant.
 
+![Two notes are written on a page and sent, then the title gets smaller and the button turns blue](docs/images/demo.gif)
+
+<sub>In the recording the last step, the edit your AI would make, is done by a script.</sub>
+
+| Hover to see the source | Write a note on each element | Updates wait while you write |
+| --- | --- | --- |
+| ![A card names the component, file and line of the hovered element](docs/images/pick.png) | ![Two numbered pins and an open note box](docs/images/notes.png) | ![A notice says the page has updates, with an Apply now button](docs/images/updates-held.png) |
+
 0. A round button floats in the corner of the page (click: open or fold · drag: move · double-click: back to the corner). It also holds **Help** (shortcuts) and **Settings** (copy the sentence after sending, keep the notes on the page, fold after sending, hold page updates, reset position).
 1. Press **Alt+P** (or the crosshair button). Hover an element: a small card shows its component, source file and line, and its size.
 1b. Not the element you meant? While picking, **↑** goes to the parent, **↓** back down (to where you came from, else the first child), **←/→** to the previous/next sibling, and **Enter** selects the highlighted one. Elements with no box are walked through, the keys never scroll the page, and a little mouse shake does not undo your choice.
@@ -94,3 +102,7 @@ The receiving endpoint exists only in the dev server, answers only requests addr
 `bunx vitest run` (unit, CLI, skill); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
 
 `bun run e2e:frameworks` does the same steps with React 19, React 18, Vue and plain JavaScript, and checks how exactly each one names the source (the table above); on Vite 5.4 and 6.2 it checks that holding updates is left out. One or some of them: `bun run e2e:frameworks react19 vue` (`react19`, `react18`, `vue`, `js`, `vite54`, `vite62`). They live in `test/frameworks` with a `package.json` and lockfile of their own, installed by that command.
+
+## License
+
+[MIT](LICENSE)
