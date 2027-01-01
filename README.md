@@ -111,14 +111,24 @@ Without a skill, paste the sentence that was copied when you sent. It is dev onl
 
 Checked on 2027-01-02, from each project's README; none of the others was installed or tried. "—" means the README does not say, not that the tool cannot do it. Things change: check the project itself.
 
-| Tool | Works with | Notes reach your AI by | Screenshots | Progress per note | Stars · last push |
-| --- | --- | --- | --- | --- | --- |
-| **zapfix** | Vite 5+ (Svelte, React, Vue, plain JS) | files in the project + skill, or paste | no | yes, with evidence | new |
-| [React Grab](https://github.com/aidenybai/react-grab) | React | copy one element (⌘C), paste | — | — | 7.8k · 2026-12-11 |
-| [Agentation](https://github.com/benjitaylor/agentation) | React 18+ | paste, or MCP | — | — | 5.8k · 2026-12-05 |
-| [Instruckt](https://github.com/joshcirre/instruckt) | Vue, Svelte, React, Livewire | paste, files, or MCP (Laravel, Tauri) | yes | notes can be dismissed | 66 · 2026-03-25 |
-| [Agent UI Annotation](https://github.com/YeomansIII/agent-ui-annotation) | React, Vue, Svelte, Angular, plain JS | paste | — | — | 71 · 2026-08-18 |
-| [AnnotaKit](https://github.com/nodestarQ/annotaKit) | Svelte 5 | paste, or MCP | — | through MCP | 12 · 2026-03-22 |
+| Tool | Works with | Install | Notes reach your AI by | Screenshots | Progress per note | Stars · last push |
+| --- | --- | --- | --- | --- | --- | --- |
+| **zapfix** | Vite 5+ (Svelte, React, Vue, plain JS) | clone, plugin, then a setup skill (not on npm yet) | files in the project + skill, or paste | no | yes, with evidence | new |
+| [React Grab](https://github.com/aidenybai/react-grab) | React | one command: `npx grab@latest init` | copy one element (⌘C), paste | — | — | 7.8k · 2026-12-11 |
+| [Agentation](https://github.com/benjitaylor/agentation) | React 18+ | npm, then add a component | paste, or MCP | — | — | 5.8k · 2026-12-05 |
+| [Instruckt](https://github.com/joshcirre/instruckt) | Vue, Svelte, React, Livewire | npm, then a Vite plugin (Composer for Laravel) | paste, files, or MCP (Laravel, Tauri) | yes | notes can be dismissed | 66 · 2026-03-25 |
+| [Agent UI Annotation](https://github.com/YeomansIII/agent-ui-annotation) | React, Vue, Svelte, Angular, plain JS | npm, then add a component | paste | — | — | 71 · 2026-08-18 |
+| [AnnotaKit](https://github.com/nodestarQ/annotaKit) | Svelte 5 | npm, then add a component | paste, or MCP | — | through MCP | 12 · 2026-03-22 |
+
+### Which one to pick
+
+| What you want | Try |
+| --- | --- |
+| Hand one element to your AI, quickly | React Grab |
+| A React app, with your AI receiving notes as you write them | Agentation |
+| Screenshots with your notes, or a Laravel app | Instruckt |
+| An Angular app | Agent UI Annotation |
+| Mark many things at once and see which were really fixed | zapfix |
 
 Related library, not a note tool: [element-source](https://github.com/aidenybai/element-source) (453 stars) finds the source location of a DOM element in React, Vue, Svelte, Solid and Preact.
 
