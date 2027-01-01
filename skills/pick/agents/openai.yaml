@@ -1,0 +1,5 @@
+interface:
+  display_name: "Zapfix: pick"
+  short_description: "Work through the notes picked on your dev page"
+policy:
+  allow_implicit_invocation: false

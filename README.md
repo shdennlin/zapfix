@@ -35,6 +35,23 @@ Then open your app's project and let Claude set it up:
 
 It builds zapfix, links it into your app, adds it to `vite.config` and checks the result.
 
+### With Codex
+
+Add the marketplace and install the plugin (needs a Codex CLI with `codex plugin`; tried with 0.180.0):
+
+```sh
+codex plugin marketplace add https://github.com/shdennlin/zapfix.git
+codex plugin add zapfix@zapfix
+```
+
+Then, in a Codex chat opened in your app's project:
+
+```text
+$zapfix:setup ~/zapfix
+```
+
+Without the plugin, copy the skills into the project instead: `cp -R ~/zapfix/skills/. <app>/.agents/skills/`, then use `$setup` and `$pick`.
+
 ### With another AI assistant
 
 Paste this into a chat opened in your app's project:
@@ -78,13 +95,15 @@ The `/pick` skill without the plugin: `cp -R ~/zapfix/skills/pick ~/.claude/skil
 2. On the page: **Alt+P** and click an element.
 3. Type the change, **⌘/Ctrl+Enter**. Repeat for each thing you want changed.
 4. **Alt+Enter** to send.
-5. In Claude Code, run `/zapfix:pick` to see the plan, then `/zapfix:pick fix`.
+5. In your AI chat, run the pick skill to see the plan, then the same with `fix`.
 
-| Command (plugin) | Command (copied skill) | What it does |
+| Claude Code | Codex | What it does |
 | --- | --- | --- |
-| `/zapfix:pick` | `/pick` | Reads the notes and plans. Changes nothing. |
-| `/zapfix:pick fix` | `/pick fix` | Makes the changes and checks them. |
-| `/zapfix:pick status` | `/pick status` | Shows where each note stands. |
+| `/zapfix:pick` | `$zapfix:pick` | Reads the notes and plans. Changes nothing. |
+| `/zapfix:pick fix` | `$zapfix:pick fix` | Makes the changes and checks them. |
+| `/zapfix:pick status` | `$zapfix:pick status` | Shows where each note stands. |
+
+With a copied skill instead of the plugin, drop `zapfix:` (`/pick`, `$pick`).
 
 Without a skill, paste the sentence that was copied when you sent. It is dev only: nothing of it ends up in a build.
 
@@ -195,7 +214,7 @@ The files of the first version (`inbox.json`, `inbox.md`, `state.json`, `history
 
 `skills/pick/SKILL.md` is a Claude Code skill for it: `/pick` (or `/pick review`) reads each note's source, writes a plan and **changes nothing**, `/pick fix` edits and verifies with the project's own checks, `/pick status` shows progress.
 
-Not yet: asking you to accept or reject a fixed note on the page, `/pick retry`, an MCP server, a Codex version.
+Not yet: asking you to accept or reject a fixed note on the page, `/pick retry`, an MCP server.
 
 </details>
 

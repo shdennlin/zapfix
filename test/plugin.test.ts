@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
@@ -36,5 +36,26 @@ describe('the Claude Code plugin', () => {
 
   it('tells the agent the command name it has as a plugin', () => {
     expect(readFileSync('skills/pick/SKILL.md', 'utf8')).toContain('/zapfix:pick');
+  });
+});
+
+describe('the Codex plugin', () => {
+  it('has a manifest that agrees with package.json and points at the same skills', () => {
+    expect(json('.codex-plugin/plugin.json')).toMatchObject({ name: pkg.name, version: pkg.version, license: pkg.license, skills: './skills/' });
+  });
+
+  it('is listed by a marketplace of this repository', () => {
+    const market = json('.agents/plugins/marketplace.json');
+    expect(market.name).toBe(pkg.name);
+    expect(market.plugins).toEqual([expect.objectContaining({ name: pkg.name, source: { source: 'local', path: './' } })]);
+  });
+
+  it('finds the skills in .agents/skills too, as one copy, and runs them only when named', () => {
+    for (const n of ['pick', 'setup']) {
+      expect(realpathSync(`.agents/skills/${n}`)).toBe(realpathSync(`skills/${n}`));
+      const meta = readFileSync(`skills/${n}/agents/openai.yaml`, 'utf8');
+      expect(meta).toContain('allow_implicit_invocation: false');
+      expect(meta).toMatch(/display_name: .+\n\s+short_description: .+/);
+    }
   });
 });

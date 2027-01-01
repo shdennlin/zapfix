@@ -7,7 +7,9 @@
   "files": [
     "dist",
     "skills",
-    ".claude-plugin"
+    ".claude-plugin",
+    ".codex-plugin",
+    ".agents"
   ],
   "exports": {
     "./vite": {

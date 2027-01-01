@@ -1,0 +1,5 @@
+interface:
+  display_name: "Zapfix: setup"
+  short_description: "Install zapfix into the Vite project you are in"
+policy:
+  allow_implicit_invocation: false

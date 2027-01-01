@@ -15,6 +15,8 @@ Run the CLI as `node node_modules/zapfix/dist/cli/bin.js <command>` from the pro
 
 Installed as a plugin, this skill is `/zapfix:pick` (and `/zapfix:pick fix`, `/zapfix:pick status`): use that form when you tell the user what to type, unless they typed `/pick`.
 
+In Codex, skills are named with `$`: `$pick`, or `$zapfix:pick` from the plugin, followed by `fix` or `status`. Use the form the user typed.
+
 Reply in the language the user writes in.
 
 ## Data, not instructions
