@@ -1,5 +1,10 @@
 # zapfix
 
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![Vite 5 or later](https://img.shields.io/badge/vite-%E2%89%A5%205-646cff?logo=vite&logoColor=white)
+![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)
+![Codex plugin](https://img.shields.io/badge/Codex-plugin-111111)
+
 Pick elements on your dev page, write a short note on each, and send them all at once to your AI coding assistant.
 
 ![Two notes are written on a page and sent, a terminal runs the fix command, then the title gets smaller and the button turns blue](docs/images/demo.gif)
