@@ -27,14 +27,14 @@ describe('the Claude Code plugin', () => {
     }
   });
 
-  it('sets a project up so that it still builds where pick-notes is not linked', () => {
+  it('sets a project up so that it still builds where ui-pick is not linked', () => {
     const setup = readFileSync('skills/setup/SKILL.md', 'utf8');
     expect(setup).toContain('await import');
-    expect(setup).toContain('PICK_NOTES');
-    expect(setup).not.toMatch(/^import \{ pickNotes \}/m);
+    expect(setup).toContain('UI_PICK');
+    expect(setup).not.toMatch(/^import \{ uiPick \}/m);
   });
 
   it('tells the agent the command name it has as a plugin', () => {
-    expect(readFileSync('skills/pick/SKILL.md', 'utf8')).toContain('/pick-notes:pick');
+    expect(readFileSync('skills/pick/SKILL.md', 'utf8')).toContain('/ui-pick:pick');
   });
 });

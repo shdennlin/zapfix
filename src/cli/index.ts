@@ -12,19 +12,19 @@ export interface Io {
   now?: Date;
 }
 
-const HELP = `pick-notes: follow the progress of the notes you sent from the page.
+const HELP = `ui-pick: follow the progress of the notes you sent from the page.
 
-  pick-notes status [--all] [--json]      the batches with work left, and the latest one (--all: every batch)
-  pick-notes next [--for review|fix] [--json]
+  ui-pick status [--all] [--json]      the batches with work left, and the latest one (--all: every batch)
+  ui-pick next [--for review|fix] [--json]
                                           the note to work on next, oldest batch first (nothing left: "done")
-  pick-notes mark <id> <status> [--summary <text>] [--evidence <text>]...
+  ui-pick mark <id> <status> [--summary <text>] [--evidence <text>]...
                                           status: reviewed | fixed | verified | failed
-  pick-notes drop <id>... [--summary <text>]
+  ui-pick drop <id>... [--summary <text>]
                                           notes that are not wanted any more
 
 A note has one number in the whole project, whatever batch it was sent in.
 
-Options: --dir <folder>  where the notes are (default .pick-notes), --json  machine-readable output.
+Options: --dir <folder>  where the notes are (default .ui-pick), --json  machine-readable output.
 Exit codes: 0 ok, 1 a problem (the reason is on stderr).`;
 
 /** The commands the CLI answers; the /pick skill may only name these (see test/skill.test.ts). */
@@ -39,7 +39,7 @@ interface Args {
 }
 
 function parse(argv: string[]): Args {
-  const flags: Args['flags'] = { dir: '.pick-notes', json: false, all: false, evidence: [] };
+  const flags: Args['flags'] = { dir: '.ui-pick', json: false, all: false, evidence: [] };
   const positional: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -148,22 +148,22 @@ export function main(argv: string[], io: Io): number {
     }
     if (command === 'mark') {
       const [idArg, status] = positional;
-      if (!idArg || !status) throw new UsageError('Usage: pick-notes mark <id> <status> [--summary <text>] [--evidence <text>]...');
+      if (!idArg || !status) throw new UsageError('Usage: ui-pick mark <id> <status> [--summary <text>] [--evidence <text>]...');
       const id = noteNumber(idArg);
       if (!isStatus(status)) throw new StateError(`Unknown status "${status}". Use one of: reviewed, fixed, verified, failed.`);
-      if (status === 'dropped') throw new UsageError(`Use: pick-notes drop ${id}`);
+      if (status === 'dropped') throw new UsageError(`Use: ui-pick drop ${id}`);
       change(io, flags.dir, [id], status, { summary: flags.summary, evidence: flags.evidence });
       io.out(flags.json ? JSON.stringify({ id, status }) : `#${id} → ${status}`);
       return 0;
     }
     if (command === 'drop') {
-      if (positional.length === 0) throw new UsageError('Usage: pick-notes drop <id>... [--summary <text>]');
+      if (positional.length === 0) throw new UsageError('Usage: ui-pick drop <id>... [--summary <text>]');
       const ids = positional.map(noteNumber);
       change(io, flags.dir, ids, 'dropped', { summary: flags.summary });
       io.out(flags.json ? JSON.stringify({ ids, status: 'dropped' }) : ids.map((id) => `#${id} → dropped`).join('\n'));
       return 0;
     }
-    throw new UsageError(`Unknown command "${command}". Try: pick-notes help`);
+    throw new UsageError(`Unknown command "${command}". Try: ui-pick help`);
   } catch (e) {
     if (e instanceof StateError || e instanceof UsageError) {
       io.err(e.message);

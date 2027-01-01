@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "pick-notes",
+      "name": "ui-pick",
       "devDependencies": {
         "@sveltejs/kit": "2.70.4",
         "@sveltejs/vite-plugin-svelte": "5.1.1",

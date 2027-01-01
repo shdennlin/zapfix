@@ -25,10 +25,10 @@ interface Settings {
   holdUpdates: boolean;
 }
 
-const HOST_ATTR = 'data-pick-notes';
-const KEY = { settings: 'pick-notes:settings', open: 'pick-notes:open', position: 'pick-notes:position' };
+const HOST_ATTR = 'data-ui-pick';
+const KEY = { settings: 'ui-pick:settings', open: 'ui-pick:open', position: 'ui-pick:position' };
 // Per tab, and gone with it: what was not sent yet.
-const DRAFT_KEY = 'pick-notes:draft';
+const DRAFT_KEY = 'ui-pick:draft';
 const DEFAULTS: Settings = { copyPrompt: true, keepNotes: false, collapseAfterSend: false, holdUpdates: true };
 
 const CSS = `
@@ -158,7 +158,7 @@ export function start(options: StartOptions, hot?: Hot) {
     <div class="hl"></div><div class="card"><div class="name"></div><div class="file"></div><div class="meta"></div></div><div class="pins"></div>
     <div class="tray"><div class="above"><ul class="lost" aria-label="Notes whose element is not on the page"></ul><div class="waiting" role="status" hidden><span>The page has updates. They are applied when you are done.</span><button class="b" data-act="apply">Apply now</button></div><div class="msg" role="status"></div></div>
       <div class="panel" data-panel="help" role="dialog" aria-label="Help">
-        <h3>Pick notes</h3>
+        <h3>UI Pick</h3>
         <ol><li>Pick an element on the page.</li><li>Write what should change; add as many as you like.</li><li>Send them all at once, then paste the copied sentence to your AI.</li></ol>
         <div class="keys">
           <span><kbd>Alt</kbd>+<kbd>${hotkey}</kbd></span><span>Start or stop picking</span>
@@ -192,7 +192,7 @@ export function start(options: StartOptions, hot?: Hot) {
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.3"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.3-.8.7-.8 1.3M8 11.6v.1"/></svg></button>
         <button class="icon" data-act="settings" aria-expanded="false" title="Settings" aria-label="Settings">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.6"/><circle cx="5.5" cy="11.5" r="1.6"/></svg></button>
-        <button class="fab" data-act="fab" aria-expanded="false" title="Pick notes: click to open, drag to move, double-click to reset" aria-label="Pick notes">
+        <button class="fab" data-act="fab" aria-expanded="false" title="UI Pick: click to open, drag to move, double-click to reset" aria-label="UI Pick">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3.5" stroke-dasharray="2.6 2.4"/><circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3"/></svg>
           <span class="badge"></span></button>
       </div>

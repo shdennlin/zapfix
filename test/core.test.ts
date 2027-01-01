@@ -170,7 +170,7 @@ describe('format', () => {
   });
 
   it('words the prompt for one note and for several', () => {
-    expect(agentPrompt('.pick-notes/batches/1/notes.md', 1)).toContain('(1 note on');
-    expect(agentPrompt('.pick-notes/batches/1/notes.md', 3)).toContain('(3 notes on');
+    expect(agentPrompt('.ui-pick/batches/1/notes.md', 1)).toContain('(1 note on');
+    expect(agentPrompt('.ui-pick/batches/1/notes.md', 3)).toContain('(3 notes on');
   });
 });

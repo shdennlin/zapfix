@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BadBatch, MAX_NOTES, isLocalHost, parseBatch, writeBatch } from '../src/vite/handler.js';
-import { canHold, pickNotes, startCall } from '../src/vite/index.js';
+import { canHold, uiPick, startCall } from '../src/vite/index.js';
 import type { Batch, Note } from '../src/types.js';
 
 const note = (id: number): Note => ({
@@ -38,18 +38,18 @@ describe('isLocalHost', () => {
 });
 
 describe('writeBatch', () => {
-  const tmp = () => mkdtempSync(join(tmpdir(), 'pick-notes-'));
+  const tmp = () => mkdtempSync(join(tmpdir(), 'ui-pick-'));
   const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8');
 
   it('writes the batch to a folder of its own, as json and markdown, with a fresh state, and ignores the folder', () => {
     const root = tmp();
-    const r = writeBatch(root, '.pick-notes', batch(2), new Date('2026-12-20T01:02:03.456Z'));
-    expect(r).toMatchObject({ path: '.pick-notes/batches/1/notes.md', count: 2, ids: [1, 2] });
-    expect(r.prompt).toContain('.pick-notes/batches/1/notes.md');
-    expect(readdirSync(join(root, '.pick-notes/batches'))).toEqual(['1']);
-    expect(readdirSync(join(root, '.pick-notes/batches/1')).sort()).toEqual(['notes.json', 'notes.md', 'state.json']);
-    expect(read(root, '.pick-notes/batches/1/notes.md')).toContain('# Page notes (2)');
-    expect(read(root, '.pick-notes/.gitignore')).toBe('*\n');
+    const r = writeBatch(root, '.ui-pick', batch(2), new Date('2026-12-20T01:02:03.456Z'));
+    expect(r).toMatchObject({ path: '.ui-pick/batches/1/notes.md', count: 2, ids: [1, 2] });
+    expect(r.prompt).toContain('.ui-pick/batches/1/notes.md');
+    expect(readdirSync(join(root, '.ui-pick/batches'))).toEqual(['1']);
+    expect(readdirSync(join(root, '.ui-pick/batches/1')).sort()).toEqual(['notes.json', 'notes.md', 'state.json']);
+    expect(read(root, '.ui-pick/batches/1/notes.md')).toContain('# Page notes (2)');
+    expect(read(root, '.ui-pick/.gitignore')).toBe('*\n');
   });
 
   it('leaves the earlier batches alone and goes on with their numbers', () => {
@@ -83,16 +83,16 @@ describe('writeBatch', () => {
 });
 
 describe('plugin', () => {
-  const plugin = pickNotes() as any;
+  const plugin = uiPick() as any;
   it('is dev only', () => expect(plugin.apply).toBe('serve'));
   it('injects the picker into an index.html', () => {
     const tags = plugin.transformIndexHtml();
-    expect(tags[0].attrs.src).toBe('/@id/__x00__virtual:pick-notes/client');
+    expect(tags[0].attrs.src).toBe('/@id/__x00__virtual:ui-pick/client');
     expect(tags[0].children).toBeUndefined();
   });
   it('adds the import to the SvelteKit client entry and to nothing else', () => {
     const kit = plugin.transform('export {}', '/x/node_modules/@sveltejs/kit/src/runtime/client/entry.js?v=1');
-    expect(kit.code.startsWith("import 'virtual:pick-notes/client';")).toBe(true);
+    expect(kit.code.startsWith("import 'virtual:ui-pick/client';")).toBe(true);
     expect(plugin.transform('export {}', '/x/src/app.ts')).toBeNull();
   });
   // Only a Vite client that waits for its listeners can be held (6.3 and later); the others get no hold at all.
@@ -115,7 +115,7 @@ describe('plugin', () => {
     expect(startCall({ dir: 'd' }, false)).toBe('start({"dir":"d"});');
   });
   it('resolves its virtual module', () => {
-    expect(plugin.resolveId('virtual:pick-notes/client')).toBe('\0virtual:pick-notes/client');
+    expect(plugin.resolveId('virtual:ui-pick/client')).toBe('\0virtual:ui-pick/client');
     expect(plugin.resolveId('other')).toBeNull();
   });
 });

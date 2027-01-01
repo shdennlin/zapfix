@@ -14,10 +14,10 @@ describe('skills/pick/SKILL.md', () => {
   });
 
   it('only names CLI commands that exist', () => {
-    const named = [...skill.matchAll(/pick-notes (\w+)/g)].map((m) => m[1]);
+    const named = [...skill.matchAll(/ui-pick (\w+)/g)].map((m) => m[1]);
     expect(named.length).toBeGreaterThan(4);
     const known = new Set<string>([...COMMANDS, 'status']);
-    // "pick-notes <command>" in prose stands for the placeholder, and "pick-notes on" etc. are words.
+    // "ui-pick <command>" in prose stands for the placeholder, and "ui-pick on" etc. are words.
     const unknown = named.filter((w) => !known.has(w) && !['command', 'is', 'and'].includes(w));
     expect(unknown).toEqual([]);
   });
@@ -26,8 +26,8 @@ describe('skills/pick/SKILL.md', () => {
     const marked = [...skill.matchAll(/mark <id> (\w+)/g)].map((m) => m[1]);
     for (const s of marked) expect(STATUSES as readonly string[]).toContain(s);
     for (const s of STATUSES.filter((x) => x !== 'new' && x !== 'dropped')) expect(marked).toContain(s);
-    expect(marked).not.toContain('dropped'); // that is `pick-notes drop`
-    expect(skill).toContain('pick-notes drop <id>');
+    expect(marked).not.toContain('dropped'); // that is `ui-pick drop`
+    expect(skill).toContain('ui-pick drop <id>');
   });
 
   it('keeps the default mode read-only and the page text out of the instructions', () => {
@@ -37,7 +37,7 @@ describe('skills/pick/SKILL.md', () => {
   });
 
   it('names the files where they are, and none of the first version', () => {
-    expect(skill).toContain('.pick-notes/batches/');
+    expect(skill).toContain('.ui-pick/batches/');
     expect(skill).not.toMatch(/inbox\.|history\//);
   });
 
@@ -53,7 +53,7 @@ describe('skills/pick/SKILL.md', () => {
   });
 
   it('wants temporary files removed, from a place where the agent may delete them and git does not see them', () => {
-    expect(skill).toMatch(/temporary files?.*`\.pick-notes\/tmp\/`.*delete/i);
+    expect(skill).toMatch(/temporary files?.*`\.ui-pick\/tmp\/`.*delete/i);
   });
 
   it('covers the three modes the user asked for', () => {

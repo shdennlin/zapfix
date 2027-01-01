@@ -79,14 +79,14 @@ describe('mark', () => {
 describe('a verified note that is not right after all', () => {
   const verified = () => run(run(newState(batch(), NOW), 1, 'fixed', { summary: 'a' }), 1, 'verified', { evidence: ['18px'] });
   it.each(['fixed', 'reviewed', 'dropped'])('says what to do first when it is marked "%s"', (status) => {
-    expect(() => run(verified(), 1, status, { summary: 's' })).toThrow(/#1 is "verified".*pick-notes mark 1 failed --summary/);
+    expect(() => run(verified(), 1, status, { summary: 's' })).toThrow(/#1 is "verified".*ui-pick mark 1 failed --summary/);
   });
   it.each(['fixed', 'failed', 'verified'])('says how to take up a dropped note when it is marked "%s"', (status) => {
     const s = run(newState(batch(), NOW), 1, 'dropped');
-    expect(() => run(s, 1, status, { summary: 's', evidence: ['e'] })).toThrow(/#1 is "dropped".*pick-notes mark 1 reviewed --summary/);
+    expect(() => run(s, 1, status, { summary: 's', evidence: ['e'] })).toThrow(/#1 is "dropped".*ui-pick mark 1 reviewed --summary/);
   });
   it('says to fix it first when a note that was not fixed is marked "verified"', () => {
-    expect(() => run(newState(batch(), NOW), 1, 'verified', { evidence: ['e'] })).toThrow(/pick-notes mark 1 fixed --summary/);
+    expect(() => run(newState(batch(), NOW), 1, 'verified', { evidence: ['e'] })).toThrow(/ui-pick mark 1 fixed --summary/);
   });
   it('forgets the evidence of the change that was turned down', () => {
     const failed = run(verified(), 1, 'failed', { summary: 'still too big' });

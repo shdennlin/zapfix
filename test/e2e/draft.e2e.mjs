@@ -11,17 +11,17 @@ const testDir = fileURLToPath(new URL('../', import.meta.url));
 const root = mkdtempSync(join(testDir, '.tmp-draft-'));
 let server, browser;
 try {
-  cpSync(join(testDir, 'fixture'), root, { recursive: true, filter: (p) => !p.includes('.pick-notes') });
+  cpSync(join(testDir, 'fixture'), root, { recursive: true, filter: (p) => !p.includes('.ui-pick') });
   server = await createServer({ root, configFile: join(root, 'vite.config.js'), cacheDir: join(root, '.vite'), server: { port: 5198, strictPort: true }, logLevel: 'error' });
   await server.listen();
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
   page.setDefaultTimeout(8000);
   // This is about updates that do reach the page; hold.e2e.mjs is about keeping them back.
-  await page.addInitScript(() => localStorage.setItem('pick-notes:settings', JSON.stringify({ holdUpdates: false })));
+  await page.addInitScript(() => localStorage.setItem('ui-pick:settings', JSON.stringify({ holdUpdates: false })));
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  const sr = (sel) => page.locator(`[data-pick-notes] >> ${sel}`);
+  const sr = (sel) => page.locator(`[data-ui-pick] >> ${sel}`);
   const area = sr('textarea');
   const pin = (n) => sr('.pin').filter({ hasText: String(n) });
   const count = (loc, n, what) => loc.nth(n - 1).waitFor({ state: 'attached' }).then(async () => assert.equal(await loc.count(), n, what));
@@ -57,7 +57,7 @@ try {
   await near(1, '#title');
   await near(2, '[data-testid="card"] h2');
   assert.equal(await area.inputValue(), 'half a sen', 'the text that was being typed is back');
-  await page.waitForFunction(() => /Card\.svelte:6/.test(document.querySelector('[data-pick-notes]').shadowRoot.querySelector('.where').textContent));
+  await page.waitForFunction(() => /Card\.svelte:6/.test(document.querySelector('[data-ui-pick]').shadowRoot.querySelector('.where').textContent));
   await area.focus();
   await page.keyboard.type('tence');
   await page.keyboard.press('Control+Enter');
@@ -107,8 +107,8 @@ try {
   await near(2, '[data-testid="card"] h2');
   assert.equal(await sr('.lost li').count(), 0, 'nothing is listed any more');
   await sr('[data-act="send"]').click();
-  await page.waitForFunction(() => document.querySelector('[data-pick-notes]').shadowRoot.querySelector('.msg').textContent.startsWith('Sent 4'));
-  const inbox = JSON.parse(readFileSync(join(root, '.pick-notes/batches/1/notes.json'), 'utf8'));
+  await page.waitForFunction(() => document.querySelector('[data-ui-pick]').shadowRoot.querySelector('.msg').textContent.startsWith('Sent 4'));
+  const inbox = JSON.parse(readFileSync(join(root, '.ui-pick/batches/1/notes.json'), 'utf8'));
   assert.deepEqual(inbox.notes.map((n) => n.text), ['Add a subtitle', 'Much smaller', 'half a sentence', 'typing dur']);
   assert.equal(inbox.notes[1].source.line, 8, 'the line is the one of the element that was found again');
 
@@ -127,12 +127,12 @@ try {
 
   // The picker lives inside an open modal dialog: when that dialog is replaced it must not go with it.
   await page.evaluate(() => document.getElementById('dlg').showModal());
-  await page.waitForFunction(() => document.querySelector('[data-pick-notes]').parentElement.id === 'dlg');
+  await page.waitForFunction(() => document.querySelector('[data-ui-pick]').parentElement.id === 'dlg');
   await pick('.in-dialog', 'typed in a dialog', false);
   await page.evaluate(() => document.getElementById('dlg').remove());
-  await page.waitForFunction(() => document.querySelector('[data-pick-notes]')?.parentElement === document.documentElement);
+  await page.waitForFunction(() => document.querySelector('[data-ui-pick]')?.parentElement === document.documentElement);
   assert.equal(await area.inputValue(), 'typed in a dialog');
-  assert.equal(await page.evaluate(() => document.querySelector('[data-pick-notes]').shadowRoot.activeElement?.tagName), 'TEXTAREA', 'and typing can go on');
+  assert.equal(await page.evaluate(() => document.querySelector('[data-ui-pick]').shadowRoot.activeElement?.tagName), 'TEXTAREA', 'and typing can go on');
   assert.match(await sr('.where').textContent(), /not found on the page now/);
   await page.keyboard.press('Control+Enter');
   await count(sr('.lost li'), 1, 'listed, since its element is gone');

@@ -1,5 +1,5 @@
 {
-  "name": "pick-notes",
+  "name": "ui-pick",
   "version": "0.0.1",
   "description": "Pick elements on your dev page, write a note on each, send them all at once to your AI coding assistant.",
   "type": "module",
@@ -37,6 +37,6 @@
     "vitest": "4.1.4"
   },
   "bin": {
-    "pick-notes": "./dist/cli/bin.js"
+    "ui-pick": "./dist/cli/bin.js"
   }
 }

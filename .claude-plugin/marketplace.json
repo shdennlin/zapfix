@@ -1,11 +1,11 @@
 {
-  "name": "pick-notes",
+  "name": "ui-pick",
   "owner": { "name": "Shawn Lin" },
   "plugins": [
     {
-      "name": "pick-notes",
+      "name": "ui-pick",
       "source": "./",
-      "description": "The /pick-notes:pick and /pick-notes:setup skills."
+      "description": "The /ui-pick:pick and /ui-pick:setup skills."
     }
   ]
 }
