@@ -4,6 +4,10 @@
   "description": "Pick elements on your dev page, write a note on each, send them all at once to your AI coding assistant.",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shdennlin/zapfix.git"
+  },
   "files": [
     "dist",
     "plugin"
@@ -16,6 +20,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && bun build src/client/index.ts --outfile dist/client.js --target browser --format esm",
+    "prepack": "rm -rf dist && bun run build",
     "test": "vitest run",
     "check": "tsc --noEmit",
     "e2e": "bun run build && node test/e2e/svelte.e2e.mjs && node test/e2e/draft.e2e.mjs && node test/e2e/hold.e2e.mjs svelte && node test/e2e/hold.e2e.mjs kit",
@@ -36,6 +41,6 @@
     "vitest": "4.1.4"
   },
   "bin": {
-    "zapfix": "./dist/cli/bin.js"
+    "zapfix": "dist/cli/bin.js"
   }
 }
