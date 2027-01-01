@@ -128,7 +128,7 @@ Checked on 2027-01-02, from each project's README; none of the others was instal
 | A React app, with your AI receiving notes as you write them | Agentation |
 | Screenshots with your notes, or a Laravel app | Instruckt |
 | An Angular app | Agent UI Annotation |
-| Mark many things at once and see which were really fixed | zapfix |
+| ⚡ **Mark many things at once and see which were really fixed** | **zapfix** |
 
 Related library, not a note tool: [element-source](https://github.com/aidenybai/element-source) (453 stars) finds the source location of a DOM element in React, Vue, Svelte, Solid and Preact.
 
