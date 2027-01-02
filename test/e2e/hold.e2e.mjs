@@ -2,7 +2,8 @@
 // Usage: node hold.e2e.mjs svelte|kit. Works on a copy of the fixture and removes it afterwards.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -14,9 +15,14 @@ const APPS = {
 const name = process.argv[2] ?? 'svelte';
 const app = APPS[name];
 const testDir = fileURLToPath(new URL('../', import.meta.url));
-const root = mkdtempSync(join(testDir, `.tmp-hold-${name}-`));
+// Outside the project: an editor that has it open, with the Svelte extension, makes SvelteKit's files in every
+// copy it sees, and each of them would reload the page in the middle of the test.
+const home = realpathSync(mkdtempSync(join(tmpdir(), `zapfix-hold-${name}-`)));
+const root = join(home, 'test', app.fixture); // as deep as the fixture, whose config imports ../../dist
 let server, browser;
 try {
+  for (const shared of ['node_modules', 'dist']) symlinkSync(join(testDir, '..', shared), join(home, shared));
+  writeFileSync(join(home, 'package.json'), '{ "type": "module" }');
   cpSync(join(testDir, app.fixture), root, { recursive: true, filter: (p) => !/\.zapfix|\.svelte-kit/.test(p) });
   process.chdir(root); // SvelteKit looks for its config in the working directory
   server = await createServer({ root, configFile: join(root, 'vite.config.js'), cacheDir: join(root, '.vite'), server: { port: app.port, strictPort: true }, logLevel: 'error' });
@@ -166,5 +172,5 @@ try {
 } finally {
   await browser?.close();
   await server?.close();
-  rmSync(root, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true }); // takes the links away, not what they point to
 }

@@ -2,6 +2,7 @@ node_modules
 dist
 .zapfix
 .zapfix-e2e
+.svelte-kit
 test/.tmp-*
 test/frameworks/*/.tmp-*
 demo/.tmp-*
