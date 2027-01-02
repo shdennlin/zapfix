@@ -1,10 +1,16 @@
 import type { SourceRef } from '../../types.js';
 
+type Place = { fileName?: string; lineNumber?: number; columnNumber?: number };
 type Fiber = {
   type?: unknown;
   return?: Fiber | null;
-  _debugSource?: { fileName?: string; lineNumber?: number; columnNumber?: number };
+  memoizedProps?: object | null;
+  _debugSource?: Place;
 };
+
+/** Where the plugin keeps the places of React 19's elements, by their props: see vite/jsx.ts. */
+export const JSX_SOURCE_KEY = 'zapfix.jsx';
+export const JSX_SOURCES = Symbol.for(JSX_SOURCE_KEY);
 
 const nameOf = (type: unknown): string | null => {
   if (typeof type === 'function') {
@@ -21,16 +27,17 @@ const nameOf = (type: unknown): string | null => {
 
 /**
  * React (dev build): the element carries a `__reactFiber$…` key. React 18 and older give the
- * file and line in `_debugSource`; React 19 removed it, so there only the component names remain.
+ * file and line in `_debugSource`; React 19 removed it, so there the plugin keeps them.
  */
 export function resolveReact(el: Element): SourceRef | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
   if (!key) return null;
   const fiber = (el as unknown as Record<string, Fiber>)[key];
   const chain: string[] = [];
-  let source: Fiber['_debugSource'];
+  const kept = (globalThis as { [JSX_SOURCES]?: WeakMap<object, Place> })[JSX_SOURCES];
+  let source: Place | undefined;
   for (let f: Fiber | null | undefined = fiber, n = 0; f && n < 200; f = f.return, n++) {
-    source ??= f._debugSource;
+    source ??= f._debugSource ?? (f.memoizedProps ? kept?.get(f.memoizedProps) : undefined);
     const name = nameOf(f.type);
     if (name && !chain.includes(name)) chain.push(name);
   }

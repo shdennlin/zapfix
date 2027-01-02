@@ -1,6 +1,8 @@
 import type { Plugin } from 'vite';
 import { readFileSync } from 'node:fs';
+import type { SourceMapPayload } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { correctPlaces, keepJsxSource } from './jsx.js';
 import { BadBatch, MAX_BODY_BYTES, isLocalHost, parseBatch, writeBatch } from './handler.js';
 
 export interface ZapfixOptions {
@@ -27,6 +29,16 @@ export async function canHold(resolve: (id: string) => Promise<{ id: string } | 
     return /await\s+[\w.]*notifyListeners\(\s*["']vite:beforeUpdate/.test(readFileSync(client.id.split('?')[0], 'utf8'));
   } catch {
     return false;
+  }
+}
+
+/** The code with right lines in its JSX, or null. What goes wrong here must never stop the page of the user. */
+function correctJsx(context: { parse(code: string): unknown; getCombinedSourcemap(): unknown }, code: string, file: string): string | null {
+  if (!code.includes('columnNumber')) return null;
+  try {
+    return correctPlaces(code, context.getCombinedSourcemap() as SourceMapPayload, readFileSync(file, 'utf8'), (c) => context.parse(c));
+  } catch {
+    return null;
   }
 }
 
@@ -60,8 +72,11 @@ export function zapfix(options: ZapfixOptions = {}): Plugin {
       return [{ tag: 'script', attrs: { type: 'module', src: `${base}@id/__x00__${VIRTUAL}` }, injectTo: 'head-prepend' }];
     },
     transform(code, id) {
-      if (!KIT_ENTRY.test(id.split('?')[0])) return null;
-      return { code: `import '${VIRTUAL}';\n${code}`, map: null };
+      const file = id.split('?')[0];
+      if (KIT_ENTRY.test(file)) return { code: `import '${VIRTUAL}';\n${code}`, map: null };
+      const own = /\.[cm]?[jt]sx?$/.test(file) && !file.includes('/node_modules/');
+      const changed = keepJsxSource(code) ?? (own ? correctJsx(this, code, file) : null);
+      return changed === null ? null : { code: changed, map: null };
     },
     configureServer(server) {
       server.middlewares.use(ENDPOINT, (req, res) => {
