@@ -39,7 +39,7 @@ const DEFAULTS: Settings = { showSpacing: true, copyPrompt: true, keepNotes: fal
 const CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; font: 12px/1.45 ui-sans-serif, system-ui, sans-serif; }
-kbd { font: 11px ui-monospace, monospace; background: #1d2535; border: 1px solid #34405a; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: #cdd5e1; }
+kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #1d2535; border: 1px solid #34405a; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: #cdd5e1; }
 .hl { position: fixed; pointer-events: none; border: 1.5px solid #5b9dff; background: rgba(91,157,255,.14); border-radius: 3px; z-index: 1; display: none; box-shadow: 0 0 0 1px rgba(10,14,22,.6); }
 .hl i { display: none; position: absolute; border: 0 solid; }
 .hl.spacing { border: 0; background: none; border-radius: 0; box-shadow: none; }
@@ -50,26 +50,27 @@ kbd { font: 11px ui-monospace, monospace; background: #1d2535; border: 1px solid
 .hl .padding { border-color: rgba(147,196,125,.55); }
 .hl .gap { background: repeating-linear-gradient(135deg, rgba(127,32,210,.7) 0 1px, rgba(127,32,210,.12) 1px 6px); }
 .hl .content { background: rgba(111,168,220,.66); }
-.spacing-text { font-family: ui-monospace, monospace; color: #cdd5e1; }
+.spacing-text { color: #cdd5e1; font-variant-numeric: tabular-nums; }
 .spacing-text:empty { display: none; }
 .spacing-text div, .spacing-text span { font: inherit; }
+.spacing-text span { white-space: nowrap; }
 .card .spacing-text { margin-top: 4px; padding-top: 4px; border-top: 1px solid #2c3647; }
 .pop .spacing-text { margin-bottom: 6px; }
 .k::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; background: var(--k); }
 .k.margin { --k: #f6b26b; } .k.border { --k: #ffe599; } .k.padding { --k: #93c47d; } .k.content { --k: #6fa8dc; } .k.gap { --k: repeating-linear-gradient(135deg, #b98af0 0 1px, #4a2a78 1px 3px); }
 .card { position: fixed; pointer-events: none; z-index: 3; display: none; max-width: 380px; background: #111723; color: #e8ecf2; border: 1px solid #2c3647; border-radius: 10px; padding: 7px 10px; box-shadow: 0 10px 26px rgba(0,0,0,.55); }
 .card .name { font-weight: 700; font-size: 13px; color: #7fb4ff; }
-.card .file { font-family: ui-monospace, monospace; color: #98a1ae; word-break: break-all; }
-.card .meta { font-family: ui-monospace, monospace; color: #8a94a3; }
+.card .file { color: #98a1ae; overflow-wrap: anywhere; }
+.card .meta { color: #8a94a3; font-variant-numeric: tabular-nums; }
 .pin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #4c8dff; color: #fff; font-weight: 700; text-align: center; line-height: 20px; cursor: pointer; z-index: 2; border: 0; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .pin.sent { width: auto; min-width: 20px; padding: 0 5px; border-radius: 10px; background: #4a5568; }
 .pop { position: fixed; z-index: 4; width: 280px; background: #1b212b; color: #e8ecf2; border: 1px solid #414a59; border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
-.pop .where { color: #98a1ae; font-family: ui-monospace, monospace; margin-bottom: 6px; word-break: break-all; }
+.pop .where { color: #98a1ae; margin-bottom: 6px; overflow-wrap: anywhere; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 2px; margin-bottom: 6px; }
-.crumb { background: none; border: 1px solid transparent; border-radius: 5px; color: #98a1ae; font: 11px ui-monospace, monospace; padding: 1px 5px; cursor: pointer; }
+.crumb { background: none; border: 1px solid transparent; border-radius: 5px; color: #98a1ae; font-size: 11px; padding: 1px 5px; cursor: pointer; }
 .crumb:hover { color: #e8ecf2; background: #1d2535; }
 .crumb[aria-current="true"] { color: #fff; background: #25417a; border-color: #4c8dff; }
-.crumbs .then, .crumbs .dots { color: #98a1ae; font: 11px ui-monospace, monospace; }
+.crumbs .then, .crumbs .dots { color: #98a1ae; font-size: 11px; }
 .pop textarea { width: 100%; height: 64px; resize: vertical; background: #0e1117; color: inherit; border: 1px solid #414a59; border-radius: 6px; padding: 6px; }
 .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 button.b { background: #232a36; color: #e8ecf2; border: 1px solid #414a59; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
