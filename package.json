@@ -1,6 +1,6 @@
 {
   "name": "zapfix",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "Pick elements on your dev page, write a note on each, send them all at once to your AI coding assistant.",
   "type": "module",
   "license": "MIT",
