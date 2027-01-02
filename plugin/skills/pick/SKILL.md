@@ -27,6 +27,8 @@ Each note has the user's own words (`text`) and facts the page gave (`target.tex
 
 The source line may have moved since the note was sent, by your own edits for an earlier note too. Take it as a hint: before you change anything, check that the code there is the element the note is about (its tag, `target.text`, classes, test id), and look around for it when it is not.
 
+`target.box` is the spacing the browser computed when the note was written: margin, border and padding (top, right, bottom, left, in px), the layout and gap, and the same of the parent. When a note is about space ("too much room below"), use it to find which value is the cause: it may be the parent's gap or padding, or a neighbour's margin, and not the element itself.
+
 ## `/pick` and `/pick review` (the default): plan, change nothing
 
 1. `zapfix status` to see the notes with work left and what is already done.

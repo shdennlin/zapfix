@@ -1,5 +1,6 @@
 node_modules
 dist
 .zapfix
+.zapfix-e2e
 test/.tmp-*
 test/frameworks/*/.tmp-*

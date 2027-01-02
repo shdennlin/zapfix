@@ -1,4 +1,5 @@
 import type { Target } from '../types.js';
+import { readBox } from './box.js';
 import { textOf } from './draft.js';
 
 const esc = (v: string) => v.replace(/["\\]/g, '\\$&');
@@ -35,5 +36,6 @@ export function describeElement(el: Element): Target {
     classes: [...el.classList].slice(0, 12),
     text: textOf(el),
     rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+    box: readBox(el),
   };
 }
