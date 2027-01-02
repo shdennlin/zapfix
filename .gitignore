@@ -4,3 +4,4 @@ dist
 .zapfix-e2e
 test/.tmp-*
 test/frameworks/*/.tmp-*
+demo/.tmp-*

@@ -24,6 +24,7 @@
     "test": "vitest run",
     "check": "tsc --noEmit",
     "playground": "bun run build && vite test/playground",
+    "demo": "bun run build && node demo/record.mjs",
     "e2e": "bun run build && node test/e2e/svelte.e2e.mjs && node test/e2e/draft.e2e.mjs && node test/e2e/outside.e2e.mjs && node test/e2e/spacing.e2e.mjs && node test/e2e/hold.e2e.mjs svelte && node test/e2e/hold.e2e.mjs kit",
     "e2e:frameworks": "bun run build && bun install --cwd test/frameworks --frozen-lockfile && node test/frameworks/run.mjs"
   },

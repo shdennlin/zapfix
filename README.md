@@ -10,13 +10,13 @@
 
 Pick elements on your dev page, write a short note on each, and send them all at once to your AI coding assistant.
 
-![Two notes are written on a page and sent, a terminal runs the fix command, then the title gets smaller and the button turns blue](docs/images/demo.gif)
+![Two notes are written on a page and sent, a terminal runs the fix command, then the space below the title and the gap between the cards get smaller](docs/images/demo.gif)
 
 <sub>The page and the picker are real. The terminal and the edits your AI would make are scripted for the recording.</sub>
 
-| Hover to see the source | Write a note on each element | Updates wait while you write |
+| Hover to see the source and the spacing | Write a note on each element | Updates wait while you write |
 | --- | --- | --- |
-| ![A card names the component, file and line of the hovered element](docs/images/pick.png) | ![Two numbered pins and an open note box](docs/images/notes.png) | ![A notice says the page has updates, with an Apply now button](docs/images/updates-held.png) |
+| ![A card names the component, file and line of the hovered title, whose margin is drawn in orange](docs/images/pick.png) | ![A note box on a card, with the gap between the cards drawn in purple lines](docs/images/notes.png) | ![A notice says the page has updates, with an Apply now button](docs/images/updates-held.png) |
 
 ## Install
 
@@ -132,7 +132,7 @@ Elements with no box are walked through, the arrow keys never scroll the page, a
 
 A round button floats in the corner of the page. It also holds **Help** (shortcuts) and **Settings** (show spacing, hold page updates, copy the sentence after sending, keep the notes on the page, fold after sending, reset position).
 
-While you pick, the element's margin, border, padding and content are drawn in the colours of the browser's DevTools, and the card gives the values. It also names the gap and padding of the parent, since a space that looks too wide is often the parent's. **Show spacing** in Settings turns the drawing and the values off; the notes carry them either way. Text that wraps over several lines gets a plain box.
+While you pick, the element's margin, border, padding and content are drawn in the colours of the browser's DevTools, and the card gives the values. The purple lines are the gap of a flex or grid container, its own or its parent's: a space that looks too wide is often the parent's gap and not a margin. **Show spacing** in Settings turns the drawing and the values off; the notes carry them either way. Text that wraps over several lines gets a plain box.
 
 </details>
 
@@ -222,6 +222,8 @@ The receiving endpoint exists only in the dev server, answers only requests addr
 <summary>Develop</summary>
 
 `bun run playground` opens a page on http://localhost:5190 with something to pick for each case: spacing, scaled and wrapped elements, menus, dialogs, lists, and a page that changes.
+
+`bun run demo` makes the pictures at the top of this page again from the app in `demo/app` (it needs ffmpeg).
 
 `bunx vitest run` (unit, CLI, skill, plugin manifests); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
 
