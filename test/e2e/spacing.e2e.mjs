@@ -50,6 +50,20 @@ try {
   assert.equal(margin.color, 'rgba(246, 178, 107, 0.66)', 'the orange of DevTools');
   await shot('margin');
 
+  // Small text has to be readable, and the classes Svelte makes are not shown.
+  const contrast = (sel, back) => sr(sel).evaluate((el, back) => {
+    const lum = (css) => {
+      const [r, g, b] = css.match(/[\d.]+/g).slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [a, b] = [lum(getComputedStyle(el).color), lum(getComputedStyle(el.closest(back)).backgroundColor)].sort((x, y) => y - x);
+    return (a + 0.05) / (b + 0.05);
+  }, back);
+  const readable = async (sel, back) => assert.ok((await contrast(sel, back)) >= 4.5, `${sel} is readable: ${await contrast(sel, back)}`);
+  await readable('.card .meta', '.card');
+  await readable('[data-panel="settings"] .note', '.panel');
+  assert.match(await sr('.card .meta').textContent(), /^p\.line\.far · /);
+
   await hover('padding-button');
   assert.match(await words(), /padding 28px 64px/);
   const button = await page.locator('[data-testid="padding-button"]').boundingBox();
@@ -90,6 +104,15 @@ try {
   await page.mouse.up();
   assert.match(await sr('.pop .spacing-text').innerText(), /margin 0 0 56px/);
   await shot('note');
+  const pop = await sr('.pop').boundingBox();
+  const drawn = await area('margin');
+  const apart = pop.y >= drawn.bottom || pop.y + pop.height <= drawn.y || pop.x >= drawn.right || pop.x + pop.width <= drawn.x;
+  assert.ok(apart, `the note box does not cover the margin it is about: ${JSON.stringify([pop, drawn])}`);
+  assert.doesNotMatch(await sr('.pop .crumbs').innerText(), /s-\w{12}/);
+  const arrow = await sr('.pop .crumbs .then').first().evaluate((el) => ({ width: el.getBoundingClientRect().width, text: el.scrollWidth, back: getComputedStyle(el).backgroundColor }));
+  assert.ok(arrow.width > arrow.text - 1 && arrow.width > 3, `the arrow between layers has its own width: ${JSON.stringify(arrow)}`);
+  assert.equal(arrow.back, 'rgba(0, 0, 0, 0)', 'and is no line');
+  await readable('.pop .crumbs .then >> nth=0', '.pop');
   await page.keyboard.type('Too much room below');
   await page.keyboard.press('Control+Enter');
   await page.keyboard.press('Alt+Enter');

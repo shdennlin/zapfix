@@ -1,9 +1,10 @@
 import { createCollector } from '../core/batch.js';
 import { boxParts, readBox, rings } from '../core/box.js';
-import { describeElement } from '../core/describe.js';
+import { describeElement, namedClasses } from '../core/describe.js';
 import { locate, parseDraft, type Draft, type OpenNote } from '../core/draft.js';
 import { createHold, type Hot } from '../core/hold.js';
 import { breadcrumb, jumpTo, step, visibleWindow, type Direction, type NavState } from '../core/navigate.js';
+import { placeBeside } from '../core/place.js';
 import { resolveSource, sourceLabel } from '../core/resolve.js';
 import type { Batch, BoxModel, Note } from '../types.js';
 
@@ -57,7 +58,7 @@ kbd { font: 11px ui-monospace, monospace; background: #1d2535; border: 1px solid
 .card { position: fixed; pointer-events: none; z-index: 2; display: none; max-width: 380px; background: #111723; color: #e8ecf2; border: 1px solid #2c3647; border-radius: 10px; padding: 7px 10px; box-shadow: 0 10px 26px rgba(0,0,0,.55); }
 .card .name { font-weight: 700; font-size: 13px; color: #7fb4ff; }
 .card .file { font-family: ui-monospace, monospace; color: #98a1ae; word-break: break-all; }
-.card .meta { font-family: ui-monospace, monospace; color: #5f6876; }
+.card .meta { font-family: ui-monospace, monospace; color: #8a94a3; }
 .pin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #4c8dff; color: #fff; font-weight: 700; text-align: center; line-height: 20px; cursor: pointer; z-index: 3; border: 0; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .pin.sent { width: auto; min-width: 20px; padding: 0 5px; border-radius: 10px; background: #4a5568; }
 .pop { position: fixed; z-index: 4; width: 280px; background: #1b212b; color: #e8ecf2; border: 1px solid #414a59; border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
@@ -66,7 +67,7 @@ kbd { font: 11px ui-monospace, monospace; background: #1d2535; border: 1px solid
 .crumb { background: none; border: 1px solid transparent; border-radius: 5px; color: #98a1ae; font: 11px ui-monospace, monospace; padding: 1px 5px; cursor: pointer; }
 .crumb:hover { color: #e8ecf2; background: #1d2535; }
 .crumb[aria-current="true"] { color: #fff; background: #25417a; border-color: #4c8dff; }
-.crumbs .sep, .crumbs .dots { color: #5f6876; font: 11px ui-monospace, monospace; }
+.crumbs .then, .crumbs .dots { color: #98a1ae; font: 11px ui-monospace, monospace; }
 .pop textarea { width: 100%; height: 64px; resize: vertical; background: #0e1117; color: inherit; border: 1px solid #414a59; border-radius: 6px; padding: 6px; }
 .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 button.b { background: #232a36; color: #e8ecf2; border: 1px solid #414a59; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
@@ -115,7 +116,7 @@ button.b:disabled { opacity: .5; cursor: default; }
 .panel h3 { margin: 0 0 8px; font-size: 13px; color: #e8ecf2; }
 .panel ol { margin: 0 0 10px; padding-left: 18px; color: #98a1ae; }
 .panel .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; align-items: center; margin: 0 0 8px; }
-.panel .note { color: #5f6876; margin: 8px 0 0; word-break: break-all; }
+.panel .note { color: #8a94a3; margin: 8px 0 0; word-break: break-all; }
 .panel[data-panel="settings"] { width: 330px; max-height: calc(100vh - 90px); overflow: auto; }
 .panel fieldset { border: 0; margin: 0; padding: 0; }
 .panel fieldset + fieldset { margin-top: 10px; padding-top: 10px; border-top: 1px solid #2c3647; }
@@ -325,6 +326,18 @@ export function start(options: StartOptions, hot?: Hot) {
     });
   }
 
+  function areasOf(el: Element, r: DOMRect) {
+    // Styles do not know of a transform, the rectangle does. (offsetWidth is rounded: less than a pixel is no scale.)
+    const scale = (shown: number, own: number | undefined) => (own && Math.abs(shown - own) >= 1 ? shown / own : 1);
+    const { offsetWidth, offsetHeight } = el as Partial<HTMLElement>;
+    return rings(readBox(el), scale(r.width, offsetWidth), scale(r.height, offsetHeight));
+  }
+  /** The element with its margin: what a note about it may be about, so the note box must not cover it. */
+  function outerArea(el: Element) {
+    const r = el.getBoundingClientRect();
+    const [top, right, bottom, left] = areasOf(el, r).margin.width;
+    return { left: r.left - left, top: r.top - top, right: r.right + right, bottom: r.bottom + bottom };
+  }
   /** Puts the highlight on the element: its areas in colour, or a plain box. */
   function frame(el: Element) {
     const r = el.getBoundingClientRect();
@@ -333,11 +346,7 @@ export function start(options: StartOptions, hot?: Hot) {
     const spacing = settings.showSpacing && el.getClientRects().length === 1;
     hl.classList.toggle('spacing', spacing);
     if (!spacing) return;
-    // Styles do not know of a transform, the rectangle does. (offsetWidth is rounded: less than a pixel is no scale.)
-    const scale = (shown: number, own: number | undefined) => (own && Math.abs(shown - own) >= 1 ? shown / own : 1);
-    const { offsetWidth, offsetHeight } = el as Partial<HTMLElement>;
-    const areas = rings(readBox(el), scale(r.width, offsetWidth), scale(r.height, offsetHeight));
-    for (const [name, ring] of Object.entries(areas)) {
+    for (const [name, ring] of Object.entries(areasOf(el, r))) {
       const css = (s: readonly number[]) => s.map((n) => `${n}px`).join(' ');
       Object.assign((hl.querySelector(`.${name}`) as HTMLElement).style, { inset: css(ring.inset), borderWidth: css(ring.width) });
     }
@@ -514,7 +523,6 @@ export function start(options: StartOptions, hot?: Hot) {
     if (el) facts = { source: resolveSource(el), target: describeElement(el), page: here() };
     if (!facts) return;
     let known = facts;
-    const r = el ? el.getBoundingClientRect() : { left: known.target.rect.x, bottom: known.target.rect.y + known.target.rect.height };
     // For a new note the target can still be changed: it is `nav.current` until the note is added.
     let nav: NavState | null = el && { current: el, trail: [] };
     const pop = document.createElement('div');
@@ -555,7 +563,7 @@ export function start(options: StartOptions, hot?: Hot) {
       };
       const sep = () => {
         const x = document.createElement('span');
-        x.className = 'sep';
+        x.className = 'then';
         x.textContent = '›';
         crumbsEl.appendChild(x);
       };
@@ -583,8 +591,6 @@ export function start(options: StartOptions, hot?: Hot) {
     };
     refresh();
 
-    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 296))}px`;
-    pop.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - 200))}px`;
     const save = () => {
       const text = area.value.trim();
       if (!text) return;
@@ -624,6 +630,10 @@ export function start(options: StartOptions, hot?: Hot) {
     area.addEventListener('input', keep);
     root.appendChild(pop);
     popover = pop;
+    const { x, y, width, height } = known.target.rect;
+    const about = el ? outerArea(el) : { left: x, top: y, right: x + width, bottom: y + height };
+    const spot = placeBeside(about, { width: pop.offsetWidth, height: pop.offsetHeight }, { width: innerWidth, height: innerHeight });
+    Object.assign(pop.style, { left: `${spot.left}px`, top: `${spot.top}px` });
     syncHold();
     box = {
       // Nothing typed yet, or nothing changed: there is nothing to bring back.
@@ -751,7 +761,7 @@ export function start(options: StartOptions, hot?: Hot) {
     (card.querySelector('.name') as HTMLElement).textContent = source.component ?? target.tag;
     (card.querySelector('.file') as HTMLElement).textContent = sourceLabel(source) ?? target.selector;
     (card.querySelector('.meta') as HTMLElement).textContent =
-      `${target.tag}${target.classes.length ? '.' + target.classes.slice(0, 2).join('.') : ''} · ${target.rect.width}×${target.rect.height}`;
+      `${target.tag}${namedClasses(target.classes).slice(0, 2).map((c) => `.${c}`).join('')} · ${target.rect.width}×${target.rect.height}`;
     writeSpacing(card.querySelector('.spacing-text') as HTMLElement, target.box);
     card.style.display = 'block';
     const c = card.getBoundingClientRect();

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { breadcrumb, crumbLabel, jumpTo, step, visibleWindow, type NavState } from '../src/core/navigate.js';
+import { namedClasses } from '../src/core/describe.js';
 
 const sized = (el: Element) => !el.hasAttribute('data-zero');
 const $ = (k: string) => (k === 'app' ? document.getElementById('app')! : document.querySelector(`[data-k="${k}"]`)!);
@@ -111,5 +112,20 @@ describe('visibleWindow', () => {
         expect(w.end - w.start).toBe(6);
       }
     }
+  });
+});
+
+describe('classes a person wrote', () => {
+  it('leaves out the ones Svelte makes', () => {
+    expect(namedClasses(['plan', 's-OMdrlS9xPdJ6', 'svelte-1a2b3c'])).toEqual(['plan']);
+  });
+  it('keeps names that only look a little like them', () => {
+    const own = ['s-navigation-x', 's-12', 'svelte-card', 'is-open'];
+    expect(namedClasses(own)).toEqual(own);
+  });
+  it('names a layer by the first class that means something', () => {
+    document.body.innerHTML = '<main class="s-XsEmFtvddWTw"><p class="s-OMdrlS9xPdJ6 line">x</p></main>';
+    expect(crumbLabel(document.querySelector('main')!)).toBe('main');
+    expect(crumbLabel(document.querySelector('p')!)).toBe('p.line');
   });
 });

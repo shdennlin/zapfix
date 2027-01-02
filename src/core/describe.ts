@@ -4,6 +4,12 @@ import { textOf } from './draft.js';
 
 const esc = (v: string) => v.replace(/["\\]/g, '\\$&');
 
+// Made by Svelte to keep a component's styles apart: `s-` and a base64 hash in vite-plugin-svelte, `svelte-` elsewhere.
+const MADE_CLASS = /^(s-(?=.*[A-Z\d])[\w-]{12}|svelte-[a-z\d]{5,8})$/;
+
+/** The classes that say something to a person. (The note itself keeps them all.) */
+export const namedClasses = (classes: Iterable<string>): string[] => [...classes].filter((c) => !MADE_CLASS.test(c));
+
 /** A selector a person can read: the test id when there is one, else a short path with positions. */
 export function selectorOf(el: Element): string {
   const testid = el.getAttribute('data-testid');
