@@ -13,7 +13,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 // `gives`: which of file, line and column the framework's dev build tells. `hold`: whether updates can be kept back.
 const APPS = {
-  react19: { package: 'react', card: 'src/Card.jsx', source: { framework: 'react', component: 'Card', chain: ['Card'] }, gives: [], hold: true },
+  react19: { package: 'react', card: 'src/Card.jsx', source: { framework: 'react', component: 'Card', chain: ['Card'] }, gives: ['file', 'line', 'column'], hold: true },
+  // Its JSX is compiled after other code was put in front of it: the lines must be right all the same.
+  react19vite7: { files: 'react19', package: 'react', card: 'src/Card.jsx', source: { framework: 'react', component: 'Card', chain: ['Card'] }, gives: ['file', 'line', 'column'], hold: true },
   react18: { package: 'react', card: 'src/Card.jsx', source: { framework: 'react', component: 'Card', chain: ['Card'] }, gives: ['file', 'line', 'column'], hold: true },
   vue: { package: 'vue', card: 'src/Card.vue', source: { framework: 'vue', component: 'Card', chain: ['Card'] }, gives: ['file'], hold: true },
   js: { card: 'src/card.js', source: { framework: 'none', chain: [] }, gives: [], hold: true },

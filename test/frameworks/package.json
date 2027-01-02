@@ -4,6 +4,7 @@
   "type": "module",
   "workspaces": [
     "react19",
+    "react19vite7",
     "react18",
     "vue",
     "js",

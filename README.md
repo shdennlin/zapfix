@@ -132,7 +132,7 @@ Related library, not a note tool: [element-source](https://github.com/aidenybai/
 
 Elements with no box are walked through, the arrow keys never scroll the page, and a little mouse shake does not undo your choice. The path above the note box (`body › main › section.card › h2`) is clickable, and the layers you went up from stay in the list so you can go back down. A note that already exists keeps its target.
 
-The small button next to the file opens it in your editor at that line. Vite finds the editor that is running (set `LAUNCH_EDITOR`, for example `LAUNCH_EDITOR=code`, to tell it which). Or choose one under **Open files in** in Settings: VS Code, VS Code Insiders, VSCodium or Zed. Your browser then opens it, and asks first. It is there when the framework's dev build names the file, so not with React 19 or plain JavaScript.
+The small button next to the file opens it in your editor at that line. Vite finds the editor that is running (set `LAUNCH_EDITOR`, for example `LAUNCH_EDITOR=code`, to tell it which). Or choose one under **Open files in** in Settings: VS Code, VS Code Insiders, VSCodium or Zed. Your browser then opens it, and asks first. It is there when the framework's dev build names the file, so not with plain JavaScript.
 
 A round button floats in the corner of the page. It also holds **Help** (shortcuts) and **Settings** (show spacing, hold page updates, which editor opens a file, copy the sentence after sending, keep the notes on the page, fold after sending, reset position).
 
@@ -176,7 +176,7 @@ The text you wrote, the element's source (`file:line:column` and the component c
 | --- | --- |
 | Svelte 5 | file, line, column, component chain (`__svelte_meta`) |
 | React ≤ 18 | file, line, column (`_debugSource`), component chain |
-| React 19 | component chain only (React removed `_debugSource`) |
+| React 19 | file, line, column, component chain (React drops the place, so the plugin keeps it) |
 | Vue 3 | file (the single-file component, no line), component chain |
 | anything else | test id, selector, text, box |
 
@@ -231,7 +231,7 @@ The receiving endpoint exists only in the dev server, answers only requests addr
 
 `bunx vitest run` (unit, CLI, skill, plugin manifests); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
 
-`bun run e2e:frameworks` does the same steps with React 19, React 18, Vue and plain JavaScript, and checks how exactly each one names the source (the table under "What a note holds, by framework"); on Vite 5.4 and 6.2 it checks that holding updates is left out. One or some of them: `bun run e2e:frameworks react19 vue` (`react19`, `react18`, `vue`, `js`, `vite54`, `vite62`). They live in `test/frameworks` with a `package.json` and lockfile of their own, installed by that command.
+`bun run e2e:frameworks` does the same steps with React 19 (on Vite 8, and on Vite 7 with `@vitejs/plugin-react` 5), React 18, Vue and plain JavaScript, and checks how exactly each one names the source (the table under "What a note holds, by framework"); on Vite 5.4 and 6.2 it checks that holding updates is left out. One or some of them: `bun run e2e:frameworks react19 vue` (`react19`, `react19vite7`, `react18`, `vue`, `js`, `vite54`, `vite62`). They live in `test/frameworks` with a `package.json` and lockfile of their own, installed by that command.
 
 </details>
 
