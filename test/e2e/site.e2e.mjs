@@ -47,7 +47,7 @@ try {
   await got.waitFor();
   const text = await got.textContent();
   for (const part of ['# Page notes (2)', '## 1. Too much space below', 'margin 0 0 56px', '## 2. Bring the cards closer', 'gap 48px']) assert.ok(text.includes(part), `the notes say: ${part}`);
-  assert.match(await sr('.msg').textContent(), /Sent 2 as #1–#2/);
+  await sr('.msg').filter({ hasText: 'Sent 2 as #1–#2' }).waitFor(); // said once the prompt is copied
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Bring the cards closer/, 'what was copied has the notes in it');
   await page.waitForFunction(() => Math.abs(document.querySelector('#received').getBoundingClientRect().top) < 2);
   await page.waitForTimeout(100);
