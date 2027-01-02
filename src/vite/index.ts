@@ -2,8 +2,9 @@ import type { Plugin } from 'vite';
 import { readFileSync } from 'node:fs';
 import type { SourceMapPayload } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { leadsToNotes } from './folder.js';
 import { correctPlaces, keepJsxSource } from './jsx.js';
-import { BadBatch, MAX_BODY_BYTES, isLocalHost, parseBatch, writeBatch } from './handler.js';
+import { BadBatch, MAX_BODY_BYTES, isLocalRequest, parseBatch, writeBatch } from './handler.js';
 
 export interface ZapfixOptions {
   /** Where the batches are written, relative to the project root. Default ".zapfix". */
@@ -79,6 +80,13 @@ export function zapfix(options: ZapfixOptions = {}): Plugin {
       return changed === null ? null : { code: changed, map: null };
     },
     configureServer(server) {
+      // Vite serves any file of the project: without this, whoever reaches the dev server can read the notes.
+      server.middlewares.use((req, res, next) => {
+        const { publicDir } = server.config;
+        if (!leadsToNotes(req.url ?? '/', dir, { root, base, publicDir })) return next();
+        res.statusCode = 403;
+        res.end('zapfix does not serve its notes');
+      });
       server.middlewares.use(ENDPOINT, (req, res) => {
         const reply = (status: number, body: unknown) => {
           res.statusCode = status;
@@ -86,9 +94,7 @@ export function zapfix(options: ZapfixOptions = {}): Plugin {
           res.end(JSON.stringify(body));
         };
         if (req.method !== 'POST') return reply(405, { error: 'POST only' });
-        if (!isLocalHost(req.headers.host)) return reply(403, { error: 'local requests only' });
-        const origin = req.headers.origin;
-        if (origin && !isLocalHost(new URL(origin).host)) return reply(403, { error: 'local requests only' });
+        if (!isLocalRequest(req.socket.remoteAddress, req.headers)) return reply(403, { error: 'local requests only' });
         const chunks: Buffer[] = [];
         let size = 0;
         req.on('data', (c: Buffer) => {

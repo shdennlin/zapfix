@@ -218,7 +218,9 @@ Not yet: asking you to accept or reject a fixed note on the page, `/pick retry`,
 
 A native `<dialog>` opened with `showModal()` lives in the browser's top layer, above every `z-index`, and makes the rest of the page inert. The picker lives in the top layer too, moves into the open modal dialog (so it can be used there) and back out when it closes, and is raised again when a `[popover]` opens after it. Escape, when the picker uses it, does not also close your dialog.
 
-The receiving endpoint exists only in the dev server, answers only requests addressed to `localhost`/`127.0.0.1`/`[::1]`, caps the body at 256 KB and 100 notes, and writes only under `dir`, whose `.gitignore` is `*`.
+The receiving endpoint exists only in the dev server, answers only this machine (the connection comes from a loopback address, is addressed to `localhost`/`127.0.0.1`/`[::1]`, and carries no `X-Forwarded-For` or `Forwarded`), caps the body at 256 KB and 100 notes, and writes only under `dir`, whose `.gitignore` is `*`. The dev server does not serve that folder.
+
+So sending gives a 403 from another device, through a proxy or tunnel that adds those headers, and when the dev server runs in a container that sees your browser at another address.
 
 </details>
 

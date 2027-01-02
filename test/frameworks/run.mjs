@@ -123,6 +123,9 @@ async function run(name, port, browser) {
     assert.deepEqual(notes.map((n) => n.text), ['Smaller', 'half a sentence']);
     assert.deepEqual(notes[0].source, expected(edited), 'the source as the README tells it for this framework');
     assert.equal(notes[0].target.selector, '#app > section > h2');
+    for (const path of ['/', `/@fs${root}/`].flatMap((at) => ['', '?raw', '?import&raw', '?url&inline'].map((q) => `${at}.zapfix/batches/1/notes.json${q}`))) {
+      assert.equal((await fetch(`http://localhost:${port}${path}`)).status, 403, `the notes are not served: ${path}`);
+    }
     assert.deepEqual(errors, []);
     const versions = [app.package && `${app.package} ${wanted[app.package]}`, `vite ${vite.version}`].filter(Boolean).join(', ');
     return `${versions} | names: ${['component', ...app.gives].filter((k) => k in expected(edited)).join(', ') || 'selector only'} | holds updates: ${app.hold ? 'yes' : 'no'}`;

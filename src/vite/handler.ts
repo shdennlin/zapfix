@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import type { IncomingHttpHeaders } from 'node:http';
 import { join, relative } from 'node:path';
 import type { Batch } from '../types.js';
 import { agentPrompt } from '../core/format.js';
@@ -24,11 +25,30 @@ export function parseBatch(raw: unknown): Batch {
   return b as Batch;
 }
 
-/** Only a request that names this machine is served: a page on another host must not write files. */
+/** Whether the name is one of this machine. A client can write any name it likes: see isLocalRequest. */
 export function isLocalHost(hostHeader: string | undefined): boolean {
   if (!hostHeader) return false;
   const host = hostHeader.replace(/:\d+$/, '').toLowerCase();
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost');
+}
+
+const LOOPBACK = /^(?:::1|(?:::ffff:)?127\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i;
+
+/**
+ * Only this machine may write notes, since an assistant acts on them. The address of the connection is what
+ * a client cannot make up; the names keep out pages of other sites that are open in a browser here.
+ */
+export function isLocalRequest(address: string | undefined, headers: IncomingHttpHeaders): boolean {
+  if (!address || !LOOPBACK.test(address)) return false;
+  // A proxy on this machine connects from here too, for someone who may be anywhere.
+  if (headers['x-forwarded-for'] !== undefined || headers.forwarded !== undefined) return false;
+  if (!isLocalHost(headers.host)) return false;
+  if (!headers.origin) return true;
+  try {
+    return isLocalHost(new URL(headers.origin).host);
+  } catch {
+    return false; // "null": a page without an origin of its own
+  }
 }
 
 /** Writes the batch to a folder of its own under `<dir>/batches/` (see state/store.ts); earlier batches stay as they are. */
