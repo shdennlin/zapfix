@@ -155,6 +155,34 @@ try {
   assert.match(file, /^site\/src\/scenarios\/Spacing\.svelte:\d+:\d+$/);
   assert.equal(asked, join(process.cwd(), file), 'the file, line and column of the element');
   await page.keyboard.type('room below');
+  // An editor chosen in the settings is opened by its own address, and Vite is not asked.
+  rmSync(opened);
+  await page.evaluate(() => {
+    window.__sameLoad = true;
+    addEventListener('beforeunload', () => (window.__left = true));
+    document.querySelector('[data-zapfix]').shadowRoot.addEventListener('click', (e) => {
+      const link = e.target.closest('a[href]');
+      if (!link) return;
+      window.__address = link.href;
+      e.preventDefault(); // no editor in a test
+    }, true);
+  });
+  const choose = async (name) => {
+    await sr('[data-act="settings"]').click();
+    await sr('[data-choice="editor"]').selectOption({ label: name });
+    await sr('[data-act="settings"]').click();
+  };
+  assert.equal(await sr('[data-choice="editor"]').inputValue(), 'auto', 'Auto to begin with');
+  await choose('VS Code');
+  await openButton.click();
+  assert.equal(await page.evaluate(() => window.__address), `vscode://file${join(process.cwd(), file)}`);
+  await choose('Zed');
+  await openButton.click();
+  assert.equal(await page.evaluate(() => window.__address), `zed://file${join(process.cwd(), file)}`);
+  assert.match(await sr('.msg').textContent(), /in Zed/);
+  assert.equal(await sr('.pop').count(), 1, 'the picker did not take the link for an element of the page');
+  assert.equal(existsSync(opened), false, 'Vite was not asked');
+  assert.equal(await page.evaluate(() => window.__left), undefined);
   assert.equal(await sr('.pop textarea').inputValue(), 'Too much room below', 'the note box has the focus again');
   await page.keyboard.press('Control+Enter');
   await page.keyboard.press('Alt+Enter');
@@ -192,6 +220,7 @@ try {
   await hover('margin-far');
   assert.equal(await sr('.hl').isVisible(), true);
   assert.equal(await sr('.hl .margin').isVisible(), false, 'still off after a reload');
+  assert.equal(await sr('[data-choice="editor"]').inputValue(), 'zed', 'the editor is kept too');
   await page.keyboard.press('Escape');
 
   // The playground's menus: open, press the pick button, pick an item.

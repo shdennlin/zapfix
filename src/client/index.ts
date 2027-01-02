@@ -2,6 +2,7 @@ import { createCollector } from '../core/batch.js';
 import { boxParts, readBox, rings, scaleOf } from '../core/box.js';
 import { describeElement, namedClasses } from '../core/describe.js';
 import { locate, parseDraft, type Draft, type OpenNote } from '../core/draft.js';
+import { EDITORS, editorUrl } from '../core/editor.js';
 import { extendBy, gapsOf } from '../core/gaps.js';
 import { createHold, type Hot } from '../core/hold.js';
 import { breadcrumb, jumpTo, step, visibleWindow, type Direction, type NavState } from '../core/navigate.js';
@@ -25,6 +26,8 @@ export interface StartOptions {
   dir: string;
   /** Vite's address that opens a file in the editor. Without it there is no button for that. */
   editor?: string;
+  /** The folder the dev server runs in: what a relative file is relative to. */
+  cwd?: string;
   /** Takes the batch in place of the dev server: for a page that has none, such as the one in site/. */
   send?: (batch: Batch) => Promise<Sent>;
 }
@@ -40,13 +43,15 @@ interface Settings {
   collapseAfterSend: boolean;
   /** Keep Vite's updates back while picking or writing. */
   holdUpdates: boolean;
+  /** Which editor opens a file: a key of EDITORS. */
+  editor: string;
 }
 
 const HOST_ATTR = 'data-zapfix';
 const KEY = { settings: 'zapfix:settings', open: 'zapfix:open', position: 'zapfix:position' };
 // Per tab, and gone with it: what was not sent yet.
 const DRAFT_KEY = 'zapfix:draft';
-const DEFAULTS: Settings = { showSpacing: true, copyPrompt: true, keepNotes: false, collapseAfterSend: false, holdUpdates: true };
+const DEFAULTS: Settings = { showSpacing: true, copyPrompt: true, keepNotes: false, collapseAfterSend: false, holdUpdates: true, editor: 'auto' };
 
 const CSS = `
 :host { all: initial; }
@@ -144,7 +149,9 @@ button.b:disabled { opacity: .5; cursor: default; }
 .panel label.opt { cursor: pointer; }
 .panel .opt b { color: #e8ecf2; font-weight: 500; }
 .panel .opt small { grid-column: 1; color: #98a1ae; font-size: 11px; }
-.panel .opt input, .panel .opt button { grid-column: 2; grid-row: 1 / span 2; }
+.panel .opt input, .panel .opt button, .panel .opt select { grid-column: 2; grid-row: 1 / span 2; }
+.panel .opt select { padding: 4px 6px; border: 1px solid #414a59; border-radius: 6px; background: #232a36; color: #e8ecf2; color-scheme: dark; cursor: pointer; }
+.panel .opt select:focus-visible { outline: 2px solid #f0a54a; outline-offset: 2px; }
 .panel .opt input { appearance: none; position: relative; width: 30px; height: 18px; margin: 0; border-radius: 9px; background: #4a5568; cursor: pointer; transition: background .15s; }
 .panel .opt input::before { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .panel .opt input:checked { background: #4c8dff; }
@@ -186,7 +193,9 @@ const storeDraft = (draft: Draft) => {
   }
 };
 
-const option = (key: keyof Settings, name: string, hint: string) =>
+/** The settings that are on or off. */
+type Switch = Exclude<keyof Settings, 'editor'>;
+const option = (key: Switch, name: string, hint: string) =>
   `<label class="opt"><b>${name}</b><small>${hint}</small><input type="checkbox" role="switch" data-setting="${key}"></label>`;
 
 /** `hot` is given only when Vite's updates can be kept back (see core/hold.ts). */
@@ -233,6 +242,7 @@ export function start(options: StartOptions, hot?: Hot) {
           ${option('showSpacing', 'Show spacing', 'Margin, border, padding and gap, as in DevTools')}
           <div class="legend"><span class="k margin">margin</span><span class="k border">border</span><span class="k padding">padding</span><span class="k content">content</span><span class="k gap">gap</span></div>
           ${hot ? option('holdUpdates', 'Hold page updates', 'The page does not change while you pick or write') : ''}
+          ${options.editor ? `<label class="opt"><b>Open files in</b><small>Auto takes the editor that is running</small><select data-choice="editor">${EDITORS.map((e) => `<option value="${e.key}">${e.name}</option>`).join('')}</select></label>` : ''}
         </fieldset>
         <fieldset><legend>After sending</legend>
           ${option('copyPrompt', 'Copy the sentence for my AI', 'Ready to paste into the chat')}
@@ -697,6 +707,17 @@ export function start(options: StartOptions, hot?: Hot) {
   async function openInEditor(source: SourceRef) {
     const at = sourceLabel(source);
     if (!options.editor || !source.file || !at) return;
+    const url = editorUrl(settings.editor, source, options.cwd);
+    if (url) {
+      // Inside the picker, or pick mode would take the click for one on the page.
+      const link = document.createElement('a');
+      link.href = url;
+      root.append(link);
+      link.click();
+      link.remove();
+      say(`Opening ${at} in ${EDITORS.find((e) => e.key === settings.editor)?.name}. If nothing opens, check that it is installed.`);
+      return;
+    }
     try {
       const res = await fetch(`${options.editor}?file=${encodeURIComponent(at)}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -913,7 +934,7 @@ export function start(options: StartOptions, hot?: Hot) {
   addEventListener('resize', placePins);
 
   for (const box of root.querySelectorAll<HTMLInputElement>('[data-setting]')) {
-    const key = box.dataset.setting as keyof Settings;
+    const key = box.dataset.setting as Switch;
     box.checked = settings[key];
     box.addEventListener('change', () => {
       settings[key] = box.checked;
@@ -921,6 +942,16 @@ export function start(options: StartOptions, hot?: Hot) {
       saveJson(KEY.settings, settings);
       if (popover) refreshBox();
       else if (picking && hovered) show(hovered);
+    });
+  }
+
+  const choice = root.querySelector<HTMLSelectElement>('[data-choice="editor"]');
+  if (choice) {
+    choice.value = settings.editor;
+    if (choice.selectedIndex < 0) choice.value = settings.editor = 'auto'; // one that is not offered any more
+    choice.addEventListener('change', () => {
+      settings.editor = choice.value;
+      saveJson(KEY.settings, settings);
     });
   }
 
