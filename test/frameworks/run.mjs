@@ -50,7 +50,7 @@ async function run(name, port, browser) {
     const config = join(root, 'vite.config.js');
     server = await vite.createServer({
       root, configFile: existsSync(config) && config, cacheDir: join(root, '.vite'), logLevel: 'error',
-      plugins: [zapfix()], server: { port, strictPort: true },
+      plugins: [zapfix()], resolve: { alias: { '~': root } }, server: { port, strictPort: true },
     });
     await server.listen();
     page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
@@ -123,6 +123,14 @@ async function run(name, port, browser) {
     assert.deepEqual(notes.map((n) => n.text), ['Smaller', 'half a sentence']);
     assert.deepEqual(notes[0].source, expected(edited), 'the source as the README tells it for this framework');
     assert.equal(notes[0].target.selector, '#app > section > h2');
+    for (const path of ['/', `/@fs${root}/`].flatMap((at) => ['', '?raw', '?import&raw', '?url&inline'].map((q) => `${at}.zapfix/batches/1/notes.json${q}`))) {
+      assert.equal((await fetch(`http://localhost:${port}${path}`)).status, 403, `the notes are not served: ${path}`);
+    }
+    // An alias hides the folder from the URL; the module is refused once Vite has resolved it.
+    for (const q of ['?import', '?raw', '?import&raw', '?url&inline']) {
+      const text = await (await fetch(`http://localhost:${port}/@id/~/.zapfix/batches/1/notes.json${q}`)).text();
+      assert.ok(!text.includes('half a sentence') && !text.includes('base64'), `the notes are not served through an alias: ${q}`);
+    }
     assert.deepEqual(errors, []);
     const versions = [app.package && `${app.package} ${wanted[app.package]}`, `vite ${vite.version}`].filter(Boolean).join(', ');
     return `${versions} | names: ${['component', ...app.gives].filter((k) => k in expected(edited)).join(', ') || 'selector only'} | holds updates: ${app.hold ? 'yes' : 'no'}`;

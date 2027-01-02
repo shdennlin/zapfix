@@ -17,7 +17,7 @@ mkdirSync(join(root, dir));
 const opened = join(root, dir, 'opened.txt');
 process.env.LAUNCH_EDITOR = join(root, dir, 'code');
 writeFileSync(process.env.LAUNCH_EDITOR, `#!/bin/sh\nprintf '%s\\n' "$@" > '${opened}.new' && mv '${opened}.new' '${opened}'\n`, { mode: 0o755 });
-const server = await createServer({ root, configFile: join(root, 'vite.config.js'), cacheDir: join(root, dir, 'vite'), server: { port: 5195, strictPort: true }, logLevel: 'error' });
+const server = await createServer({ root, configFile: join(root, 'vite.config.js'), cacheDir: fileURLToPath(new URL('../../node_modules/.vite-spacing', import.meta.url)), server: { port: 5195, strictPort: true }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch();
 const shots = process.env.PN_SHOTS;
