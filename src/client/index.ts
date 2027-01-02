@@ -624,7 +624,8 @@ export function start(options: StartOptions, hot?: Hot) {
     requestAnimationFrame(() => (pos = place(p.right, p.bottom)));
   } else pos = null;
 
-  fab.addEventListener('pointerdown', (e) => {
+  // Called by onPress below: a press on the picker goes no further than the window.
+  function pressFab(e: PointerEvent) {
     e.preventDefault();
     const r = tray.getBoundingClientRect();
     const offX = r.right - e.clientX;
@@ -649,7 +650,7 @@ export function start(options: StartOptions, hot?: Hot) {
     };
     fab.addEventListener('pointermove', move);
     fab.addEventListener('pointerup', up);
-  });
+  }
   const resetPosition = () => {
     pos = null;
     try {
@@ -704,7 +705,17 @@ export function start(options: StartOptions, hot?: Hot) {
   const swallow = (e: Event) => {
     if (!picking || isOurs(e)) return;
     e.preventDefault();
-    e.stopPropagation();
+    e.stopImmediatePropagation();
+  };
+  // Menus close on a press outside them, and for the page the picker is outside. So the page does not get to
+  // see a press on the picker: a menu stays open, and what is in it can be picked.
+  const onPress = (e: Event) => {
+    if (!isOurs(e)) return swallow(e);
+    e.stopImmediatePropagation();
+    const path = e.composedPath();
+    if (e.type === 'pointerdown' && path.includes(fab)) pressFab(e as PointerEvent);
+    // The focus stays in the page too: other menus close when they lose it.
+    if (e.type === 'mousedown' && path.includes(pickBtn)) e.preventDefault();
   };
   const onClick = (e: MouseEvent) => {
     if (!picking || isOurs(e)) return;
@@ -748,11 +759,15 @@ export function start(options: StartOptions, hot?: Hot) {
 
   document.addEventListener('mousemove', onMove, true);
   // pointer events too: many widgets (menus, dropdowns) open on pointerdown, before any click.
-  document.addEventListener('pointerdown', swallow, true);
-  document.addEventListener('pointerup', swallow, true);
-  document.addEventListener('mousedown', swallow, true);
-  document.addEventListener('mouseup', swallow, true);
-  document.addEventListener('click', onClick, true);
+  // On the window, and before the page's own code runs (see the plugin): the first listener there wins.
+  addEventListener('pointerdown', onPress, true);
+  addEventListener('mousedown', onPress, true);
+  addEventListener('touchstart', (e) => isOurs(e) && e.stopImmediatePropagation(), { capture: true, passive: true });
+  addEventListener('pointerup', swallow, true);
+  addEventListener('mouseup', swallow, true);
+  addEventListener('click', onClick, true);
+  // The picker's own buttons need these, so they are stopped only on their way out.
+  for (const type of ['pointerup', 'mouseup', 'click']) host.addEventListener(type, (e) => e.stopPropagation());
   document.addEventListener('keydown', onKey, true);
   addEventListener('scroll', placePins, true);
   addEventListener('resize', placePins);

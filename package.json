@@ -23,7 +23,7 @@
     "prepack": "rm -rf dist && bun run build",
     "test": "vitest run",
     "check": "tsc --noEmit",
-    "e2e": "bun run build && node test/e2e/svelte.e2e.mjs && node test/e2e/draft.e2e.mjs && node test/e2e/hold.e2e.mjs svelte && node test/e2e/hold.e2e.mjs kit",
+    "e2e": "bun run build && node test/e2e/svelte.e2e.mjs && node test/e2e/draft.e2e.mjs && node test/e2e/outside.e2e.mjs && node test/e2e/hold.e2e.mjs svelte && node test/e2e/hold.e2e.mjs kit",
     "e2e:frameworks": "bun run build && bun install --cwd test/frameworks --frozen-lockfile && node test/frameworks/run.mjs"
   },
   "peerDependencies": {
