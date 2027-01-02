@@ -43,26 +43,36 @@ export function readBox(el: Element): BoxModel {
 
 export interface Part {
   /** What the text is about, when it has a colour in the overlay. */
-  kind: 'margin' | 'border' | 'padding' | null;
+  kind: 'margin' | 'border' | 'padding' | 'gap' | null;
   text: string;
 }
 
-const layoutParts = (l: Layout): string[] =>
-  /(flex|grid)$/.test(l.display) ? [[l.display, l.direction].filter(Boolean).join(' '), ...(l.gap ? [`gap ${l.gap}`] : [])] : [];
+const layoutParts = (l: Layout): Part[] =>
+  /(flex|grid)$/.test(l.display)
+    ? [{ kind: null, text: [l.display, l.direction].filter(Boolean).join(' ') }, ...(l.gap ? [{ kind: 'gap' as const, text: `gap ${l.gap}` }] : [])]
+    : [];
 
 /** What is worth saying of the spacing, line by line. Zeros are left out. */
 export function boxParts(box: BoxModel): Part[][] {
   const own = (['margin', 'border', 'padding'] as const).filter((kind) => !isZero(box[kind])).map((kind) => ({ kind, text: `${kind} ${sides(box[kind])}` }));
-  const plain = (text: string): Part => ({ kind: null, text });
-  const lines: Part[][] = [own, layoutParts(box).map(plain)];
+  const lines: Part[][] = [own, layoutParts(box)];
   if (box.parent) {
-    const parts = [...layoutParts(box.parent), ...(isZero(box.parent.padding) ? [] : [`padding ${sides(box.parent.padding)}`])];
-    lines.push(parts.map((text, i) => plain(i === 0 ? `parent <${box.parent!.tag}>: ${text}` : text)));
+    // The parent's padding is not drawn, so it gets no colour.
+    const parts: Part[] = [...layoutParts(box.parent), ...(isZero(box.parent.padding) ? [] : [{ kind: null, text: `padding ${sides(box.parent.padding)}` }])];
+    lines.push(parts.map((p, i) => (i === 0 ? { ...p, text: `parent <${box.parent!.tag}>: ${p.text}` } : p)));
   }
   return lines.filter((line) => line.length > 0);
 }
 
 export const boxLines = (box: BoxModel): string[] => boxParts(box).map((line) => line.map((p) => p.text).join(' · '));
+
+/** How much larger than its own size the element is shown. Styles do not know of a transform, the rectangle does. */
+export function scaleOf(el: Element, r: { width: number; height: number }): { sx: number; sy: number } {
+  // offsetWidth is rounded: less than a pixel is no scale.
+  const scale = (shown: number, own: number | undefined) => (own && Math.abs(shown - own) >= 1 ? shown / own : 1);
+  const { offsetWidth, offsetHeight } = el as Partial<HTMLElement>;
+  return { sx: scale(r.width, offsetWidth), sy: scale(r.height, offsetHeight) };
+}
 
 export interface Ring {
   /** From the edges of the element (its border box) inwards; negative is outside. */

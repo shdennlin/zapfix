@@ -1,7 +1,8 @@
 import { createCollector } from '../core/batch.js';
-import { boxParts, readBox, rings } from '../core/box.js';
+import { boxParts, readBox, rings, scaleOf } from '../core/box.js';
 import { describeElement, namedClasses } from '../core/describe.js';
 import { locate, parseDraft, type Draft, type OpenNote } from '../core/draft.js';
+import { extendBy, gapsOf } from '../core/gaps.js';
 import { createHold, type Hot } from '../core/hold.js';
 import { breadcrumb, jumpTo, step, visibleWindow, type Direction, type NavState } from '../core/navigate.js';
 import { placeBeside } from '../core/place.js';
@@ -47,6 +48,7 @@ kbd { font: 11px ui-monospace, monospace; background: #1d2535; border: 1px solid
 .hl .margin { border-color: rgba(246,178,107,.66); }
 .hl .border { border-color: rgba(255,229,153,.66); }
 .hl .padding { border-color: rgba(147,196,125,.55); }
+.hl .gap { background: repeating-linear-gradient(135deg, rgba(127,32,210,.7) 0 1px, rgba(127,32,210,.12) 1px 6px); }
 .hl .content { background: rgba(111,168,220,.66); }
 .spacing-text { font-family: ui-monospace, monospace; color: #cdd5e1; }
 .spacing-text:empty { display: none; }
@@ -54,12 +56,12 @@ kbd { font: 11px ui-monospace, monospace; background: #1d2535; border: 1px solid
 .card .spacing-text { margin-top: 4px; padding-top: 4px; border-top: 1px solid #2c3647; }
 .pop .spacing-text { margin-bottom: 6px; }
 .k::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; background: var(--k); }
-.k.margin { --k: #f6b26b; } .k.border { --k: #ffe599; } .k.padding { --k: #93c47d; } .k.content { --k: #6fa8dc; }
-.card { position: fixed; pointer-events: none; z-index: 2; display: none; max-width: 380px; background: #111723; color: #e8ecf2; border: 1px solid #2c3647; border-radius: 10px; padding: 7px 10px; box-shadow: 0 10px 26px rgba(0,0,0,.55); }
+.k.margin { --k: #f6b26b; } .k.border { --k: #ffe599; } .k.padding { --k: #93c47d; } .k.content { --k: #6fa8dc; } .k.gap { --k: repeating-linear-gradient(135deg, #b98af0 0 1px, #4a2a78 1px 3px); }
+.card { position: fixed; pointer-events: none; z-index: 3; display: none; max-width: 380px; background: #111723; color: #e8ecf2; border: 1px solid #2c3647; border-radius: 10px; padding: 7px 10px; box-shadow: 0 10px 26px rgba(0,0,0,.55); }
 .card .name { font-weight: 700; font-size: 13px; color: #7fb4ff; }
 .card .file { font-family: ui-monospace, monospace; color: #98a1ae; word-break: break-all; }
 .card .meta { font-family: ui-monospace, monospace; color: #8a94a3; }
-.pin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #4c8dff; color: #fff; font-weight: 700; text-align: center; line-height: 20px; cursor: pointer; z-index: 3; border: 0; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.pin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #4c8dff; color: #fff; font-weight: 700; text-align: center; line-height: 20px; cursor: pointer; z-index: 2; border: 0; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .pin.sent { width: auto; min-width: 20px; padding: 0 5px; border-radius: 10px; background: #4a5568; }
 .pop { position: fixed; z-index: 4; width: 280px; background: #1b212b; color: #e8ecf2; border: 1px solid #414a59; border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 .pop .where { color: #98a1ae; font-family: ui-monospace, monospace; margin-bottom: 6px; word-break: break-all; }
@@ -211,8 +213,8 @@ export function start(options: StartOptions, hot?: Hot) {
       <div class="panel" data-panel="settings" role="dialog" aria-label="Settings">
         <h3>Settings</h3>
         <fieldset><legend>While picking</legend>
-          ${option('showSpacing', 'Show spacing', 'Margin, border and padding, in the DevTools colours')}
-          <div class="legend"><span class="k margin">margin</span><span class="k border">border</span><span class="k padding">padding</span><span class="k content">content</span></div>
+          ${option('showSpacing', 'Show spacing', 'Margin, border, padding and gap, as in DevTools')}
+          <div class="legend"><span class="k margin">margin</span><span class="k border">border</span><span class="k padding">padding</span><span class="k content">content</span><span class="k gap">gap</span></div>
           ${hot ? option('holdUpdates', 'Hold page updates', 'The page does not change while you pick or write') : ''}
         </fieldset>
         <fieldset><legend>After sending</legend>
@@ -327,16 +329,15 @@ export function start(options: StartOptions, hot?: Hot) {
   }
 
   function areasOf(el: Element, r: DOMRect) {
-    // Styles do not know of a transform, the rectangle does. (offsetWidth is rounded: less than a pixel is no scale.)
-    const scale = (shown: number, own: number | undefined) => (own && Math.abs(shown - own) >= 1 ? shown / own : 1);
-    const { offsetWidth, offsetHeight } = el as Partial<HTMLElement>;
-    return rings(readBox(el), scale(r.width, offsetWidth), scale(r.height, offsetHeight));
+    const { sx, sy } = scaleOf(el, r);
+    return rings(readBox(el), sx, sy);
   }
-  /** The element with its margin: what a note about it may be about, so the note box must not cover it. */
+  /** The element with its margin and the gaps next to it: what a note about it may be about, so the note box must not cover it. */
   function outerArea(el: Element) {
     const r = el.getBoundingClientRect();
     const [top, right, bottom, left] = areasOf(el, r).margin.width;
-    return { left: r.left - left, top: r.top - top, right: r.right + right, bottom: r.bottom + bottom };
+    const area = { left: r.left - left, top: r.top - top, right: r.right + right, bottom: r.bottom + bottom };
+    return el.parentElement ? extendBy(area, gapsOf(el.parentElement)) : area;
   }
   /** Puts the highlight on the element: its areas in colour, or a plain box. */
   function frame(el: Element) {
@@ -345,7 +346,16 @@ export function start(options: StartOptions, hot?: Hot) {
     // Text that wraps has one box per line: its padding is not around the whole.
     const spacing = settings.showSpacing && el.getClientRects().length === 1;
     hl.classList.toggle('spacing', spacing);
+    for (const old of hl.querySelectorAll('.gap')) old.remove();
     if (!spacing) return;
+    // Its own gaps, and those of its parent: the space around it that is not its margin.
+    const gaps = [...gapsOf(el), ...(el.parentElement ? gapsOf(el.parentElement) : [])].filter((g) => g.right > 0 && g.bottom > 0 && g.left < innerWidth && g.top < innerHeight);
+    for (const g of gaps) {
+      const mark = document.createElement('i');
+      mark.className = 'gap';
+      Object.assign(mark.style, { left: `${g.left - r.left}px`, top: `${g.top - r.top}px`, width: `${g.right - g.left}px`, height: `${g.bottom - g.top}px` });
+      hl.append(mark);
+    }
     for (const [name, ring] of Object.entries(areasOf(el, r))) {
       const css = (s: readonly number[]) => s.map((n) => `${n}px`).join(' ');
       Object.assign((hl.querySelector(`.${name}`) as HTMLElement).style, { inset: css(ring.inset), borderWidth: css(ring.width) });
@@ -754,7 +764,7 @@ export function start(options: StartOptions, hot?: Hot) {
   // Pick mode: the page does not react to the click, the picker takes it.
   function show(el: Element) {
     hovered = el;
-    const r = el.getBoundingClientRect();
+    const r = outerArea(el); // the card must not cover the space it is about
     frame(el);
     const source = resolveSource(el);
     const target = describeElement(el);

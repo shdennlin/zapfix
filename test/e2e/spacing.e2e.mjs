@@ -50,6 +50,16 @@ try {
   assert.equal(margin.color, 'rgba(246, 178, 107, 0.66)', 'the orange of DevTools');
   await shot('margin');
 
+  // No room above: the card goes below the margin, not over it.
+  await page.evaluate(() => scrollBy(0, document.querySelector('[data-testid="margin-far"]').getBoundingClientRect().top - 20));
+  await page.mouse.move(500, 31);
+  await page.mouse.move(500, 30);
+  const low = await sr('.card').boundingBox();
+  const shown = await area('margin');
+  assert.ok(low.y >= shown.bottom, `the card does not cover the margin: ${low.y} is above ${shown.bottom}`);
+  await page.evaluate(() => scrollTo(0, 0));
+  await hover('margin-far');
+
   // Small text has to be readable, and the classes Svelte makes are not shown.
   const contrast = (sel, back) => sr(sel).evaluate((el, back) => {
     const lum = (css) => {
@@ -79,8 +89,24 @@ try {
   assert.match(await words(), /parent <div>: flex row · gap 48px · padding 16px/);
   assert.doesNotMatch(await words(), /margin/);
   await shot('gap');
+  const gaps = () => sr('.hl .gap').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+  const plans = await page.locator('.plan').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+  const between = await gaps();
+  assert.equal(between.length, 2, 'the gaps of the parent are drawn');
+  between.forEach((g, i) => {
+    near(g.left, plans[i].right, 'a gap starts where a plan ends');
+    near(g.right, plans[i + 1].left, 'and ends where the next one starts');
+  });
+  await page.keyboard.press('ArrowUp');
+  assert.equal((await gaps()).length, 2, 'the container shows its own gaps');
+
+  await hover('grid-child');
+  assert.match(await words(), /parent <div>: grid · gap 16px 40px/);
+  assert.deepEqual((await gaps()).map((g) => [Math.round(g.width), Math.round(g.height)]).filter(([w, h]) => w === 40 || h === 16).length, 3, 'two column gaps and one row gap');
+  await shot('grid');
 
   await hover('negative-margin');
+  assert.equal((await gaps()).length, 0, 'no gaps are left behind');
   assert.match(await words(), /margin -14px 0 0 150px/);
 
   await hover('scaled');
@@ -120,6 +146,17 @@ try {
   const md = readFileSync(join(root, dir, 'batches', '1', 'notes.md'), 'utf8');
   assert.match(md, /Spacing: margin 0 0 56px/);
   assert.match(readFileSync(join(root, dir, 'batches', '1', 'notes.json'), 'utf8'), /"margin"/);
+
+  // A pin is not drawn over the card.
+  const order = await sr('.card').evaluate((el) => {
+    const pin = document.createElement('button');
+    pin.className = 'pin';
+    el.getRootNode().querySelector('.pins').append(pin);
+    const z = [el, pin].map((e) => Number(getComputedStyle(e).zIndex));
+    pin.remove();
+    return z;
+  });
+  assert.ok(order[0] > order[1], `the card is above the pins: ${order}`);
 
   // Off: the plain box of before, at once and after a reload.
   await page.keyboard.press('Alt+KeyP');

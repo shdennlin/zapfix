@@ -15,11 +15,17 @@
   <blockquote data-testid="border-quote">Delivery takes two days longer on islands.</blockquote>
 </Scenario>
 
-<Scenario id="gap" title="The gap is the parent's" hint="Pick a plan: it has no margin at all. The card names the parent's gap. Press the up arrow to see the parent.">
+<Scenario id="gap" title="The gap is the parent's" hint="Pick a plan: it has no margin at all. The purple lines are the parent's gap. Press the up arrow to see the parent.">
   <div class="plans" data-testid="gap-parent">
     <div class="plan" data-testid="gap-child">Basic</div>
     <div class="plan">Team</div>
     <div class="plan">Company</div>
+  </div>
+</Scenario>
+
+<Scenario id="grid" title="Grid with two gaps" hint="40px between the columns, 16px between the rows.">
+  <div class="tiles">
+    {#each ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as day, i}<div class="tile" data-testid={i === 0 ? 'grid-child' : undefined}>{day}</div>{/each}
   </div>
 </Scenario>
 
@@ -39,6 +45,8 @@
   blockquote { margin: 0; padding: 8px 16px; border: 1px solid var(--line); border-left: 12px solid var(--accent); background: var(--paper); }
   .plans { display: flex; gap: 48px; padding: 16px; background: var(--paper); border: 1px solid var(--line); }
   .plan { padding: 8px 12px; border: 1px solid var(--line); }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 40px; }
+  .tile { padding: 12px; background: var(--paper); border: 1px solid var(--line); }
   .centred { width: 200px; margin: 0 auto; padding: 12px; background: var(--paper); border: 1px solid var(--line); text-align: center; }
   .boxed { width: 180px; padding: 16px; background: var(--paper); border: 1px solid var(--line); }
   .badge { display: inline-block; margin: -14px 0 0 150px; padding: 2px 10px; background: var(--accent); color: var(--paper); }
