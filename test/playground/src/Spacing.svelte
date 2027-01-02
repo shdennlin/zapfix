@@ -43,7 +43,7 @@
   .far { margin-bottom: 56px; font-weight: 600; }
   .swollen { padding: 28px 64px; background: var(--accent); color: var(--paper); border: 0; }
   blockquote { margin: 0; padding: 8px 16px; border: 1px solid var(--line); border-left: 12px solid var(--accent); background: var(--paper); }
-  .plans { display: flex; gap: 48px; padding: 16px; background: var(--paper); border: 1px solid var(--line); }
+  .plans { display: flex; flex-wrap: wrap; gap: 48px; padding: 16px; background: var(--paper); border: 1px solid var(--line); }
   .plan { padding: 8px 12px; border: 1px solid var(--line); }
   .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 40px; }
   .tile { padding: 12px; background: var(--paper); border: 1px solid var(--line); }

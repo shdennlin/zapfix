@@ -1,0 +1,12 @@
+/* The colours of the logo. The names in the second row are the ones the scenarios use. */
+:root {
+  --blue: #2f6fed; --deep: #1b2233; --bolt: #ffd43b; --mist: #edf2fd;
+  --paper: #fff; --ink: #1b2233; --soft: #515c74; --line: #cbd6ee; --accent: #1f56c6;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 'Bricolage Grotesque Variable', system-ui, sans-serif; }
+button { font: inherit; }
+:where(.cases) button { color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+:where(a, button, pre):focus-visible { outline: 3px solid var(--bolt); outline-offset: 2px; box-shadow: 0 0 0 2px var(--deep); }

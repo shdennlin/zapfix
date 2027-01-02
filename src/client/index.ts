@@ -9,12 +9,22 @@ import { placeBeside } from '../core/place.js';
 import { resolveSource, sourceLabel } from '../core/resolve.js';
 import type { Batch, BoxModel, Note } from '../types.js';
 
+/** What became of a batch: the numbers its notes got, and what to paste to the AI. */
+export interface Sent {
+  path: string;
+  count: number;
+  ids: number[];
+  prompt: string;
+}
+
 export interface StartOptions {
   endpoint: string;
   /** `KeyboardEvent.code` that toggles pick mode together with Alt. */
   toggleCode: string;
   /** Folder the batches are written to, shown in Settings. */
   dir: string;
+  /** Takes the batch in place of the dev server: for a page that has none, such as the one in site/. */
+  send?: (batch: Batch) => Promise<Sent>;
 }
 
 interface Settings {
@@ -672,6 +682,17 @@ export function start(options: StartOptions, hot?: Hot) {
     }
   }
 
+  async function post(batch: Batch): Promise<Sent> {
+    const res = await fetch(options.endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(batch),
+    });
+    const out = (await res.json()) as Partial<Sent> & { error?: string };
+    if (!res.ok || !out.prompt || !out.ids) throw new Error(out.error ?? `HTTP ${res.status}`);
+    return out as Sent;
+  }
+
   async function send() {
     if (collector.unsent() === 0) return;
     const theme = document.documentElement.getAttribute('data-theme');
@@ -683,13 +704,7 @@ export function start(options: StartOptions, hot?: Hot) {
     sendBtn.disabled = true;
     say('Sending…');
     try {
-      const res = await fetch(options.endpoint, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(batch),
-      });
-      const out = (await res.json()) as { path?: string; count?: number; ids?: number[]; prompt?: string; error?: string };
-      if (!res.ok || !out.prompt || !out.ids) throw new Error(out.error ?? `HTTP ${res.status}`);
+      const out = await (options.send ?? post)(batch);
       const copied = settings.copyPrompt ? await copy(out.prompt) : false;
       if (settings.keepNotes) collector.markSent(batch.notes.map((n) => n.id), out.ids);
       else {
