@@ -85,6 +85,7 @@ async function run(name, port, browser) {
     await page.click('h2');
     const e = expected(original);
     assert.equal(await sr('.where').textContent(), e.file ? [e.file, e.line, e.column].filter(Boolean).join(':') : (e.component ?? '#app > section > h2'));
+    assert.equal(await sr('[data-act="editor"]').isVisible(), Boolean(e.file), 'it can be opened in the editor only when its file is known');
     await area.fill('Smaller');
     await page.keyboard.press('Control+Enter');
     await page.click('#go');

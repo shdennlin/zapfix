@@ -37,6 +37,8 @@ try {
   assert.match(await sr('.card .file').textContent(), /demo\/app\/src\/App\.svelte:\d+/, 'the published page still knows its source');
   await shot('site-pick');
   await page.click('.acme h1');
+  assert.equal(await sr('.pop textarea').count(), 1);
+  assert.equal(await sr('[data-act="editor"]').isVisible(), false, 'there is no dev server to open an editor');
   await page.keyboard.type('Too much space below');
   await page.keyboard.press('Control+Enter');
   await page.locator('.acme .card').first().click({ position: { x: 4, y: 4 } });

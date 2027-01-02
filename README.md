@@ -132,6 +132,8 @@ Related library, not a note tool: [element-source](https://github.com/aidenybai/
 
 Elements with no box are walked through, the arrow keys never scroll the page, and a little mouse shake does not undo your choice. The path above the note box (`body › main › section.card › h2`) is clickable, and the layers you went up from stay in the list so you can go back down. A note that already exists keeps its target.
 
+The small button next to the file opens it in your editor at that line. Vite finds the editor that is running; set `LAUNCH_EDITOR` (for example `LAUNCH_EDITOR=code`) for another one. It is there when the framework's dev build names the file, so not with React 19 or plain JavaScript.
+
 A round button floats in the corner of the page. It also holds **Help** (shortcuts) and **Settings** (show spacing, hold page updates, copy the sentence after sending, keep the notes on the page, fold after sending, reset position).
 
 While you pick, the element's margin, border, padding and content are drawn in the colours of the browser's DevTools, and the card gives the values. The purple lines are the gap of a flex or grid container, its own or its parent's: a space that looks too wide is often the parent's gap and not a margin. **Show spacing** in Settings turns the drawing and the values off; the notes carry them either way. Text that wraps over several lines gets a plain box.

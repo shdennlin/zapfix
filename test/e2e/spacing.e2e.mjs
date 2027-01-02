@@ -2,7 +2,7 @@
 // the note, and can be turned off.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -12,6 +12,11 @@ const dir = '.zapfix-e2e'; // not the folder of someone who is trying the playgr
 const clean = () => rmSync(join(root, dir), { recursive: true, force: true });
 clean();
 process.env.ZAPFIX_DIR = dir;
+// In place of the editor: a program with the name of VS Code's, that writes down what it was asked to open.
+mkdirSync(join(root, dir));
+const opened = join(root, dir, 'opened.txt');
+process.env.LAUNCH_EDITOR = join(root, dir, 'code');
+writeFileSync(process.env.LAUNCH_EDITOR, `#!/bin/sh\nprintf '%s\\n' "$@" > '${opened}.new' && mv '${opened}.new' '${opened}'\n`, { mode: 0o755 });
 const server = await createServer({ root, configFile: join(root, 'vite.config.js'), cacheDir: join(root, dir, 'vite'), server: { port: 5195, strictPort: true }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch();
@@ -139,7 +144,18 @@ try {
   assert.ok(arrow.width > arrow.text - 1 && arrow.width > 3, `the arrow between layers has its own width: ${JSON.stringify(arrow)}`);
   assert.equal(arrow.back, 'rgba(0, 0, 0, 0)', 'and is no line');
   await readable('.pop .crumbs .then >> nth=0', '.pop');
-  await page.keyboard.type('Too much room below');
+  // The button next to the file opens it in the editor, at the line, and the note can go on.
+  const file = await sr('.pop .where').textContent();
+  await page.keyboard.type('Too much ');
+  const openButton = sr('.pop [data-act="editor"]');
+  assert.equal(await openButton.getAttribute('aria-label'), 'Open in your editor');
+  await openButton.click();
+  for (let i = 0; i < 50 && !existsSync(opened); i++) await page.waitForTimeout(100);
+  const asked = readFileSync(opened, 'utf8').trim().split('\n').pop();
+  assert.match(file, /^site\/src\/scenarios\/Spacing\.svelte:\d+:\d+$/);
+  assert.equal(asked, join(process.cwd(), file), 'the file, line and column of the element');
+  await page.keyboard.type('room below');
+  assert.equal(await sr('.pop textarea').inputValue(), 'Too much room below', 'the note box has the focus again');
   await page.keyboard.press('Control+Enter');
   await page.keyboard.press('Alt+Enter');
   await sr('.msg').filter({ hasText: 'Sent' }).waitFor();
