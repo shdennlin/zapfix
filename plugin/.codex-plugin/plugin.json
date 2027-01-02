@@ -1,6 +1,6 @@
 {
   "name": "zapfix",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Pick elements on your dev page, write a note on each, and let Codex work through them.",
   "author": { "name": "Shawn Lin" },
   "license": "MIT",
