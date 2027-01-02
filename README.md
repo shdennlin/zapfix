@@ -10,13 +10,15 @@
 
 Pick elements on your dev page, write a short note on each, and send them all at once to your AI coding assistant.
 
-![Two notes are written on a page and sent, a terminal runs the fix command, then the title gets smaller and the button turns blue](docs/images/demo.gif)
+**[Try it in your browser](https://shdennlin.github.io/zapfix/)**, nothing to install.
+
+![Two notes are written on a page and sent, a terminal runs the fix command, then the space below the title and the gap between the cards get smaller](docs/images/demo.gif)
 
 <sub>The page and the picker are real. The terminal and the edits your AI would make are scripted for the recording.</sub>
 
-| Hover to see the source | Write a note on each element | Updates wait while you write |
+| Hover to see the source and the spacing | Write a note on each element | Updates wait while you write |
 | --- | --- | --- |
-| ![A card names the component, file and line of the hovered element](docs/images/pick.png) | ![Two numbered pins and an open note box](docs/images/notes.png) | ![A notice says the page has updates, with an Apply now button](docs/images/updates-held.png) |
+| ![A card names the component, file and line of the hovered title, whose margin is drawn in orange](docs/images/pick.png) | ![A note box on a card, with the gap between the cards drawn in purple lines](docs/images/notes.png) | ![A notice says the page has updates, with an Apply now button](docs/images/updates-held.png) |
 
 ## Install
 
@@ -130,7 +132,9 @@ Related library, not a note tool: [element-source](https://github.com/aidenybai/
 
 Elements with no box are walked through, the arrow keys never scroll the page, and a little mouse shake does not undo your choice. The path above the note box (`body › main › section.card › h2`) is clickable, and the layers you went up from stay in the list so you can go back down. A note that already exists keeps its target.
 
-A round button floats in the corner of the page. It also holds **Help** (shortcuts) and **Settings** (copy the sentence after sending, keep the notes on the page, fold after sending, hold page updates, reset position).
+A round button floats in the corner of the page. It also holds **Help** (shortcuts) and **Settings** (show spacing, hold page updates, copy the sentence after sending, keep the notes on the page, fold after sending, reset position).
+
+While you pick, the element's margin, border, padding and content are drawn in the colours of the browser's DevTools, and the card gives the values. The purple lines are the gap of a flex or grid container, its own or its parent's: a space that looks too wide is often the parent's gap and not a margin. **Show spacing** in Settings turns the drawing and the values off; the notes carry them either way. Text that wraps over several lines gets a plain box.
 
 </details>
 
@@ -164,7 +168,7 @@ Tested with Vite 5.4, 6.2, 6.4 and 8.4, and tried by hand with 7.3. How exactly 
 <details>
 <summary>What a note holds, by framework</summary>
 
-The text you wrote, the element's source (`file:line:column` and the component chain where the framework's dev build says so), its test id and selector, class names, text, and box.
+The text you wrote, the element's source (`file:line:column` and the component chain where the framework's dev build says so), its test id and selector, class names, text, box, and spacing (margin, border, padding, layout and gap, also of its parent).
 
 | Framework | Source |
 | --- | --- |
@@ -218,6 +222,12 @@ The receiving endpoint exists only in the dev server, answers only requests addr
 
 <details>
 <summary>Develop</summary>
+
+`bun run playground` opens a page on http://localhost:5190 with something to pick for each case: spacing, scaled and wrapped elements, menus, dialogs, lists, and a page that changes.
+
+`bun run demo` makes the pictures at the top of this page again from the app in `demo/app` (it needs ffmpeg).
+
+`bun run site` opens the online playground (`site/`) on your machine. It is published to GitHub Pages on every push to `main`. It has no dev server behind it, so it shows what your AI would get in place of writing it to a file.
 
 `bunx vitest run` (unit, CLI, skill, plugin manifests); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
 

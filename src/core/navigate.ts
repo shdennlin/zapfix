@@ -1,3 +1,5 @@
+import { namedClasses } from './describe.js';
+
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
 export interface NavState {
@@ -78,7 +80,7 @@ export interface Crumb {
 export function crumbLabel(el: Element): string {
   const tag = el.tagName.toLowerCase();
   if (el.id) return `${tag}#${el.id.length > 20 ? `${el.id.slice(0, 19)}…` : el.id}`;
-  const cls = el.classList[0];
+  const cls = namedClasses(el.classList)[0];
   return cls ? `${tag}.${cls.length > 20 ? `${cls.slice(0, 19)}…` : cls}` : tag;
 }
 

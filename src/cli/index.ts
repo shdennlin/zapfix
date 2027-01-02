@@ -1,3 +1,4 @@
+import { boxLines } from '../core/box.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sourceLabel } from '../core/resolve.js';
@@ -142,6 +143,7 @@ export function main(argv: string[], io: Io): number {
         io.out(`#${row.id} [${row.status}] ${row.text}`);
         io.out(`  source: ${row.source}${note.source.chain.length > 1 ? ` (inside ${note.source.chain.slice(0, 4).join(' › ')})` : ''}`);
         io.out(`  element: ${note.target.selector} <${note.target.tag}> ${note.target.rect.width}×${note.target.rect.height}`);
+        if (note.target.box) for (const line of boxLines(note.target.box)) io.out(`  spacing: ${line}`);
         if (row.summary) io.out(`  last note: ${row.summary}`);
       }
       return 0;

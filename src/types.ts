@@ -12,6 +12,25 @@ export interface SourceRef {
   chain: string[];
 }
 
+/** Top, right, bottom, left, in CSS pixels. */
+export type Sides = readonly [number, number, number, number];
+
+export interface Layout {
+  display: string;
+  /** Only for a flex container. */
+  direction?: string;
+  /** Only for a flex or grid container with a gap: `16px`, or `row column`. */
+  gap?: string;
+}
+
+/** The spacing as the browser computed it. */
+export interface BoxModel extends Layout {
+  margin: Sides;
+  border: Sides;
+  padding: Sides;
+  parent?: Layout & { tag: string; padding: Sides };
+}
+
 /** What the page itself says about the element, with no framework knowledge. */
 export interface Target {
   selector: string;
@@ -20,6 +39,8 @@ export interface Target {
   classes: string[];
   text: string;
   rect: { x: number; y: number; width: number; height: number };
+  /** Not there in notes from before 0.0.4. */
+  box?: BoxModel;
 }
 
 export interface Note {

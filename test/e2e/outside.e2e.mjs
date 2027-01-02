@@ -40,12 +40,12 @@ window.openMenus = () => {
 `;
 const menus = { name: 'menus', transform: (code, id) => (id.endsWith('/src/main.js') ? { code: `${code}\n${MENUS}`, map: null } : null) };
 
-const server = await createServer({ root, configFile: join(root, 'vite.config.js'), plugins: [menus], server: { port: 5196, strictPort: true }, logLevel: 'error' });
+const server = await createServer({ root, configFile: join(root, 'vite.config.js'), plugins: [menus], server: { port: 5194, strictPort: true }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-  await page.goto('http://localhost:5196/');
+  await page.goto('http://localhost:5194/');
   await page.waitForSelector('#menus');
   await page.waitForSelector('[data-zapfix]', { state: 'attached' });
   const sr = (sel) => page.locator(`[data-zapfix] >> ${sel}`);

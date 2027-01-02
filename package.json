@@ -23,13 +23,18 @@
     "prepack": "rm -rf dist && bun run build",
     "test": "vitest run",
     "check": "tsc --noEmit",
-    "e2e": "bun run build && node test/e2e/svelte.e2e.mjs && node test/e2e/draft.e2e.mjs && node test/e2e/outside.e2e.mjs && node test/e2e/hold.e2e.mjs svelte && node test/e2e/hold.e2e.mjs kit",
+    "playground": "bun run build && vite test/playground",
+    "site": "vite site",
+    "site:build": "vite build site",
+    "demo": "bun run build && node demo/record.mjs",
+    "e2e": "bun run build && node test/e2e/svelte.e2e.mjs && node test/e2e/draft.e2e.mjs && node test/e2e/outside.e2e.mjs && node test/e2e/spacing.e2e.mjs && node test/e2e/site.e2e.mjs && node test/e2e/hold.e2e.mjs svelte && node test/e2e/hold.e2e.mjs kit",
     "e2e:frameworks": "bun run build && bun install --cwd test/frameworks --frozen-lockfile && node test/frameworks/run.mjs"
   },
   "peerDependencies": {
     "vite": ">=5"
   },
   "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.3",
     "@sveltejs/kit": "2.70.4",
     "@sveltejs/vite-plugin-svelte": "5.1.1",
     "@types/node": "^26.6.12",

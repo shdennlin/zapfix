@@ -1,10 +1,21 @@
 import { createCollector } from '../core/batch.js';
-import { describeElement } from '../core/describe.js';
+import { boxParts, readBox, rings, scaleOf } from '../core/box.js';
+import { describeElement, namedClasses } from '../core/describe.js';
 import { locate, parseDraft, type Draft, type OpenNote } from '../core/draft.js';
+import { extendBy, gapsOf } from '../core/gaps.js';
 import { createHold, type Hot } from '../core/hold.js';
 import { breadcrumb, jumpTo, step, visibleWindow, type Direction, type NavState } from '../core/navigate.js';
+import { placeBeside } from '../core/place.js';
 import { resolveSource, sourceLabel } from '../core/resolve.js';
-import type { Batch, Note } from '../types.js';
+import type { Batch, BoxModel, Note } from '../types.js';
+
+/** What became of a batch: the numbers its notes got, and what to paste to the AI. */
+export interface Sent {
+  path: string;
+  count: number;
+  ids: number[];
+  prompt: string;
+}
 
 export interface StartOptions {
   endpoint: string;
@@ -12,9 +23,13 @@ export interface StartOptions {
   toggleCode: string;
   /** Folder the batches are written to, shown in Settings. */
   dir: string;
+  /** Takes the batch in place of the dev server: for a page that has none, such as the one in site/. */
+  send?: (batch: Batch) => Promise<Sent>;
 }
 
 interface Settings {
+  /** Show margin, border and padding of the element, as the browser's DevTools do. */
+  showSpacing: boolean;
   /** Copy the sentence for the AI to the clipboard after a send. */
   copyPrompt: boolean;
   /** Keep the notes (and their pins) after a send instead of clearing them. */
@@ -29,26 +44,43 @@ const HOST_ATTR = 'data-zapfix';
 const KEY = { settings: 'zapfix:settings', open: 'zapfix:open', position: 'zapfix:position' };
 // Per tab, and gone with it: what was not sent yet.
 const DRAFT_KEY = 'zapfix:draft';
-const DEFAULTS: Settings = { copyPrompt: true, keepNotes: false, collapseAfterSend: false, holdUpdates: true };
+const DEFAULTS: Settings = { showSpacing: true, copyPrompt: true, keepNotes: false, collapseAfterSend: false, holdUpdates: true };
 
 const CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; font: 12px/1.45 ui-sans-serif, system-ui, sans-serif; }
-kbd { font: 11px ui-monospace, monospace; background: #1d2535; border: 1px solid #34405a; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: #cdd5e1; }
+kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #1d2535; border: 1px solid #34405a; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: #cdd5e1; }
 .hl { position: fixed; pointer-events: none; border: 1.5px solid #5b9dff; background: rgba(91,157,255,.14); border-radius: 3px; z-index: 1; display: none; box-shadow: 0 0 0 1px rgba(10,14,22,.6); }
-.card { position: fixed; pointer-events: none; z-index: 2; display: none; max-width: 380px; background: #111723; color: #e8ecf2; border: 1px solid #2c3647; border-radius: 10px; padding: 7px 10px; box-shadow: 0 10px 26px rgba(0,0,0,.55); }
+.hl i { display: none; position: absolute; border: 0 solid; }
+.hl.spacing { border: 0; background: none; border-radius: 0; box-shadow: none; }
+.hl.spacing i { display: block; }
+/* The colours of the browser's DevTools, so there is nothing new to learn. */
+.hl .margin { border-color: rgba(246,178,107,.66); }
+.hl .border { border-color: rgba(255,229,153,.66); }
+.hl .padding { border-color: rgba(147,196,125,.55); }
+.hl .gap { background: repeating-linear-gradient(135deg, rgba(127,32,210,.7) 0 1px, rgba(127,32,210,.12) 1px 6px); }
+.hl .content { background: rgba(111,168,220,.66); }
+.spacing-text { color: #cdd5e1; font-variant-numeric: tabular-nums; }
+.spacing-text:empty { display: none; }
+.spacing-text div, .spacing-text span { font: inherit; }
+.spacing-text span { white-space: nowrap; }
+.card .spacing-text { margin-top: 4px; padding-top: 4px; border-top: 1px solid #2c3647; }
+.pop .spacing-text { margin-bottom: 6px; }
+.k::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; background: var(--k); }
+.k.margin { --k: #f6b26b; } .k.border { --k: #ffe599; } .k.padding { --k: #93c47d; } .k.content { --k: #6fa8dc; } .k.gap { --k: repeating-linear-gradient(135deg, #b98af0 0 1px, #4a2a78 1px 3px); }
+.card { position: fixed; pointer-events: none; z-index: 3; display: none; max-width: 380px; background: #111723; color: #e8ecf2; border: 1px solid #2c3647; border-radius: 10px; padding: 7px 10px; box-shadow: 0 10px 26px rgba(0,0,0,.55); }
 .card .name { font-weight: 700; font-size: 13px; color: #7fb4ff; }
-.card .file { font-family: ui-monospace, monospace; color: #98a1ae; word-break: break-all; }
-.card .meta { font-family: ui-monospace, monospace; color: #5f6876; }
-.pin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #4c8dff; color: #fff; font-weight: 700; text-align: center; line-height: 20px; cursor: pointer; z-index: 3; border: 0; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.card .file { color: #98a1ae; overflow-wrap: anywhere; }
+.card .meta { color: #8a94a3; font-variant-numeric: tabular-nums; }
+.pin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #4c8dff; color: #fff; font-weight: 700; text-align: center; line-height: 20px; cursor: pointer; z-index: 2; border: 0; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .pin.sent { width: auto; min-width: 20px; padding: 0 5px; border-radius: 10px; background: #4a5568; }
 .pop { position: fixed; z-index: 4; width: 280px; background: #1b212b; color: #e8ecf2; border: 1px solid #414a59; border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
-.pop .where { color: #98a1ae; font-family: ui-monospace, monospace; margin-bottom: 6px; word-break: break-all; }
+.pop .where { color: #98a1ae; margin-bottom: 6px; overflow-wrap: anywhere; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 2px; margin-bottom: 6px; }
-.crumb { background: none; border: 1px solid transparent; border-radius: 5px; color: #98a1ae; font: 11px ui-monospace, monospace; padding: 1px 5px; cursor: pointer; }
+.crumb { background: none; border: 1px solid transparent; border-radius: 5px; color: #98a1ae; font-size: 11px; padding: 1px 5px; cursor: pointer; }
 .crumb:hover { color: #e8ecf2; background: #1d2535; }
 .crumb[aria-current="true"] { color: #fff; background: #25417a; border-color: #4c8dff; }
-.crumbs .sep, .crumbs .dots { color: #5f6876; font: 11px ui-monospace, monospace; }
+.crumbs .then, .crumbs .dots { color: #98a1ae; font-size: 11px; }
 .pop textarea { width: 100%; height: 64px; resize: vertical; background: #0e1117; color: inherit; border: 1px solid #414a59; border-radius: 6px; padding: 6px; }
 .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 button.b { background: #232a36; color: #e8ecf2; border: 1px solid #414a59; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
@@ -97,10 +129,24 @@ button.b:disabled { opacity: .5; cursor: default; }
 .panel h3 { margin: 0 0 8px; font-size: 13px; color: #e8ecf2; }
 .panel ol { margin: 0 0 10px; padding-left: 18px; color: #98a1ae; }
 .panel .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; align-items: center; margin: 0 0 8px; }
-.panel .note { color: #5f6876; margin: 8px 0 0; word-break: break-all; }
-.panel label.opt { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; cursor: pointer; }
-.panel label.opt input { margin: 2px 0 0; accent-color: #4c8dff; }
-.panel .reset { margin-top: 6px; }
+.panel .note { color: #8a94a3; margin: 8px 0 0; word-break: break-all; }
+.panel[data-panel="settings"] { width: 330px; max-height: calc(100vh - 90px); overflow: auto; }
+.panel fieldset { border: 0; margin: 0; padding: 0; }
+.panel fieldset + fieldset { margin-top: 10px; padding-top: 10px; border-top: 1px solid #2c3647; }
+.panel legend { float: left; width: 100%; padding: 0; margin-bottom: 2px; color: #98a1ae; font-size: 11px; font-weight: 600; }
+.panel .opt { clear: both; display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: center; padding: 6px 0; }
+.panel label.opt { cursor: pointer; }
+.panel .opt b { color: #e8ecf2; font-weight: 500; }
+.panel .opt small { grid-column: 1; color: #98a1ae; font-size: 11px; }
+.panel .opt input, .panel .opt button { grid-column: 2; grid-row: 1 / span 2; }
+.panel .opt input { appearance: none; position: relative; width: 30px; height: 18px; margin: 0; border-radius: 9px; background: #4a5568; cursor: pointer; transition: background .15s; }
+.panel .opt input::before { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.panel .opt input:checked { background: #4c8dff; }
+.panel .opt input:checked::before { transform: translateX(12px); }
+.panel .opt input:focus-visible { outline: 2px solid #f0a54a; outline-offset: 2px; }
+.panel .legend { display: flex; gap: 10px; margin: 0 0 4px; color: #98a1ae; font-size: 11px; }
+.panel .legend span { font: inherit; }
+@media (prefers-reduced-motion: reduce) { .panel .opt input, .panel .opt input::before { transition: none; } }
 `;
 
 const loadJson = <T>(key: string, fallback: T): T => {
@@ -134,6 +180,9 @@ const storeDraft = (draft: Draft) => {
   }
 };
 
+const option = (key: keyof Settings, name: string, hint: string) =>
+  `<label class="opt"><b>${name}</b><small>${hint}</small><input type="checkbox" role="switch" data-setting="${key}"></label>`;
+
 /** `hot` is given only when Vite's updates can be kept back (see core/hold.ts). */
 export function start(options: StartOptions, hot?: Hot) {
   if (document.querySelector(`[${HOST_ATTR}]`)) return;
@@ -155,7 +204,7 @@ export function start(options: StartOptions, hot?: Hot) {
   host.setAttribute('popover', 'manual');
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style>
-    <div class="hl"></div><div class="card"><div class="name"></div><div class="file"></div><div class="meta"></div></div><div class="pins"></div>
+    <div class="hl"><i class="margin"></i><i class="border"></i><i class="padding"></i><i class="content"></i></div><div class="card"><div class="name"></div><div class="file"></div><div class="meta"></div><div class="spacing-text"></div></div><div class="pins"></div>
     <div class="tray"><div class="above"><ul class="lost" aria-label="Notes whose element is not on the page"></ul><div class="waiting" role="status" hidden><span>The page has updates. They are applied when you are done.</span><button class="b" data-act="apply">Apply now</button></div><div class="msg" role="status"></div></div>
       <div class="panel" data-panel="help" role="dialog" aria-label="Help">
         <h3>Zapfix</h3>
@@ -174,11 +223,19 @@ export function start(options: StartOptions, hot?: Hot) {
       </div>
       <div class="panel" data-panel="settings" role="dialog" aria-label="Settings">
         <h3>Settings</h3>
-        <label class="opt"><input type="checkbox" data-setting="copyPrompt"><span>Copy the sentence for my AI after sending</span></label>
-        <label class="opt"><input type="checkbox" data-setting="keepNotes"><span>Keep the notes after sending</span></label>
-        <label class="opt"><input type="checkbox" data-setting="collapseAfterSend"><span>Fold into the round button after sending</span></label>
-        ${hot ? '<label class="opt"><input type="checkbox" data-setting="holdUpdates"><span>Hold page updates while I pick or write</span></label>' : ''}
-        <button class="b reset" data-act="reset-position">Reset position</button>
+        <fieldset><legend>While picking</legend>
+          ${option('showSpacing', 'Show spacing', 'Margin, border, padding and gap, as in DevTools')}
+          <div class="legend"><span class="k margin">margin</span><span class="k border">border</span><span class="k padding">padding</span><span class="k content">content</span><span class="k gap">gap</span></div>
+          ${hot ? option('holdUpdates', 'Hold page updates', 'The page does not change while you pick or write') : ''}
+        </fieldset>
+        <fieldset><legend>After sending</legend>
+          ${option('copyPrompt', 'Copy the sentence for my AI', 'Ready to paste into the chat')}
+          ${option('keepNotes', 'Keep the notes on the page', 'Otherwise the list starts empty again')}
+          ${option('collapseAfterSend', 'Fold into the round button', 'Puts the toolbar away')}
+        </fieldset>
+        <fieldset><legend>Toolbar</legend>
+          <div class="opt"><b>Position</b><small>Drag the round button to move it</small><button class="b" data-act="reset-position">Reset</button></div>
+        </fieldset>
         <p class="note">Notes are written to <b class="dir"></b>/batches</p>
       </div>
       <div class="bar">
@@ -261,7 +318,7 @@ export function start(options: StartOptions, hot?: Hot) {
   let panel: 'help' | 'settings' | null = null;
   let popover: HTMLElement | null = null;
   // The note box that is open: what to keep of it, and how to give it its element again (null: it is not there).
-  let box: { state: () => OpenNote | null; at: () => Pick<Note, 'target' | 'page'>; target: () => Element | null; attach: (el: Element | null) => void } | null = null;
+  let box: { state: () => OpenNote | null; at: () => Pick<Note, 'target' | 'page'>; target: () => Element | null; refresh: () => void; attach: (el: Element | null) => void } | null = null;
   // The element picked out at the moment: by the mouse, or moved by the arrow keys. After a key press the
   // choice is kept until the mouse has really moved (a few pixels of shaking must not take it back).
   let hovered: Element | null = null;
@@ -280,6 +337,55 @@ export function start(options: StartOptions, hot?: Hot) {
       holdPending = false;
       hold.set(settings.holdUpdates && (picking || popover !== null));
     });
+  }
+
+  function areasOf(el: Element, r: DOMRect) {
+    const { sx, sy } = scaleOf(el, r);
+    return rings(readBox(el), sx, sy);
+  }
+  /** The element with its margin and the gaps next to it: what a note about it may be about, so the note box must not cover it. */
+  function outerArea(el: Element) {
+    const r = el.getBoundingClientRect();
+    const [top, right, bottom, left] = areasOf(el, r).margin.width;
+    const area = { left: r.left - left, top: r.top - top, right: r.right + right, bottom: r.bottom + bottom };
+    return el.parentElement ? extendBy(area, gapsOf(el.parentElement)) : area;
+  }
+  /** Puts the highlight on the element: its areas in colour, or a plain box. */
+  function frame(el: Element) {
+    const r = el.getBoundingClientRect();
+    Object.assign(hl.style, { display: 'block', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    // Text that wraps has one box per line: its padding is not around the whole.
+    const spacing = settings.showSpacing && el.getClientRects().length === 1;
+    hl.classList.toggle('spacing', spacing);
+    for (const old of hl.querySelectorAll('.gap')) old.remove();
+    if (!spacing) return;
+    // Its own gaps, and those of its parent: the space around it that is not its margin.
+    const gaps = [...gapsOf(el), ...(el.parentElement ? gapsOf(el.parentElement) : [])].filter((g) => g.right > 0 && g.bottom > 0 && g.left < innerWidth && g.top < innerHeight);
+    for (const g of gaps) {
+      const mark = document.createElement('i');
+      mark.className = 'gap';
+      Object.assign(mark.style, { left: `${g.left - r.left}px`, top: `${g.top - r.top}px`, width: `${g.right - g.left}px`, height: `${g.bottom - g.top}px` });
+      hl.append(mark);
+    }
+    for (const [name, ring] of Object.entries(areasOf(el, r))) {
+      const css = (s: readonly number[]) => s.map((n) => `${n}px`).join(' ');
+      Object.assign((hl.querySelector(`.${name}`) as HTMLElement).style, { inset: css(ring.inset), borderWidth: css(ring.width) });
+    }
+  }
+  function writeSpacing(into: HTMLElement, box: BoxModel | undefined) {
+    into.textContent = '';
+    if (!settings.showSpacing || !box) return;
+    for (const line of boxParts(box)) {
+      const row = document.createElement('div');
+      line.forEach((part, i) => {
+        if (i > 0) row.append(' · ');
+        const span = document.createElement('span');
+        if (part.kind) span.className = `k ${part.kind}`;
+        span.textContent = part.text;
+        row.append(span);
+      });
+      into.append(row);
+    }
   }
 
   const isOurs = (e: Event) => e.composedPath().includes(host);
@@ -417,6 +523,8 @@ export function start(options: StartOptions, hot?: Hot) {
     render();
   }
 
+  const refreshBox = () => box?.refresh();
+
   function closePopover() {
     popover?.remove();
     popover = null;
@@ -436,12 +544,11 @@ export function start(options: StartOptions, hot?: Hot) {
     if (el) facts = { source: resolveSource(el), target: describeElement(el), page: here() };
     if (!facts) return;
     let known = facts;
-    const r = el ? el.getBoundingClientRect() : { left: known.target.rect.x, bottom: known.target.rect.y + known.target.rect.height };
     // For a new note the target can still be changed: it is `nav.current` until the note is added.
     let nav: NavState | null = el && { current: el, trail: [] };
     const pop = document.createElement('div');
     pop.className = 'pop';
-    pop.innerHTML = `${id === null ? '<div class="crumbs" role="group" aria-label="Choose another layer"></div>' : ''}<div class="where"></div><textarea placeholder="What should change here?"></textarea>
+    pop.innerHTML = `${id === null ? '<div class="crumbs" role="group" aria-label="Choose another layer"></div>' : ''}<div class="where"></div><div class="spacing-text"></div><textarea placeholder="What should change here?"></textarea>
       <div class="row">${note ? '<button class="b" data-act="remove">Remove</button>' : ''}
       <button class="b" data-act="cancel">Cancel</button><button class="b primary" data-act="save">${note ? 'Save' : 'Add'} ⌘↵</button></div>`;
     const whereEl = pop.querySelector('.where') as HTMLElement;
@@ -458,14 +565,13 @@ export function start(options: StartOptions, hot?: Hot) {
     const refresh = () => {
       const label = sourceLabel(known.source) ?? known.target.selector;
       whereEl.textContent = nav ? label : `${label} · not found on the page now`;
+      writeSpacing(pop.querySelector('.spacing-text') as HTMLElement, known.target.box);
       if (crumbsEl) crumbsEl.textContent = '';
       if (!nav) {
         hl.style.display = 'none';
         return;
       }
-      const target = nav.current;
-      const b = target.getBoundingClientRect();
-      Object.assign(hl.style, { display: 'block', left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
+      frame(nav.current);
       if (!crumbsEl) return;
       const { crumbs, selected } = breadcrumb(nav, { ignore: ours });
       const win = visibleWindow(crumbs.length, selected, 6);
@@ -478,7 +584,7 @@ export function start(options: StartOptions, hot?: Hot) {
       };
       const sep = () => {
         const x = document.createElement('span');
-        x.className = 'sep';
+        x.className = 'then';
         x.textContent = '›';
         crumbsEl.appendChild(x);
       };
@@ -506,8 +612,6 @@ export function start(options: StartOptions, hot?: Hot) {
     };
     refresh();
 
-    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 296))}px`;
-    pop.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - 200))}px`;
     const save = () => {
       const text = area.value.trim();
       if (!text) return;
@@ -547,12 +651,17 @@ export function start(options: StartOptions, hot?: Hot) {
     area.addEventListener('input', keep);
     root.appendChild(pop);
     popover = pop;
+    const { x, y, width, height } = known.target.rect;
+    const about = el ? outerArea(el) : { left: x, top: y, right: x + width, bottom: y + height };
+    const spot = placeBeside(about, { width: pop.offsetWidth, height: pop.offsetHeight }, { width: innerWidth, height: innerHeight });
+    Object.assign(pop.style, { left: `${spot.left}px`, top: `${spot.top}px` });
     syncHold();
     box = {
       // Nothing typed yet, or nothing changed: there is nothing to bring back.
       state: () => (area.value.trim() && area.value !== note?.text ? { id, text: area.value, ...known } : null),
       at: () => known,
       target: () => nav?.current ?? null,
+      refresh,
       attach: (next) => (next || nav) && aim(next && { current: next, trail: [] }),
     };
     area.focus();
@@ -573,6 +682,17 @@ export function start(options: StartOptions, hot?: Hot) {
     }
   }
 
+  async function post(batch: Batch): Promise<Sent> {
+    const res = await fetch(options.endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(batch),
+    });
+    const out = (await res.json()) as Partial<Sent> & { error?: string };
+    if (!res.ok || !out.prompt || !out.ids) throw new Error(out.error ?? `HTTP ${res.status}`);
+    return out as Sent;
+  }
+
   async function send() {
     if (collector.unsent() === 0) return;
     const theme = document.documentElement.getAttribute('data-theme');
@@ -584,13 +704,7 @@ export function start(options: StartOptions, hot?: Hot) {
     sendBtn.disabled = true;
     say('Sending…');
     try {
-      const res = await fetch(options.endpoint, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(batch),
-      });
-      const out = (await res.json()) as { path?: string; count?: number; ids?: number[]; prompt?: string; error?: string };
-      if (!res.ok || !out.prompt || !out.ids) throw new Error(out.error ?? `HTTP ${res.status}`);
+      const out = await (options.send ?? post)(batch);
       const copied = settings.copyPrompt ? await copy(out.prompt) : false;
       if (settings.keepNotes) collector.markSent(batch.notes.map((n) => n.id), out.ids);
       else {
@@ -666,14 +780,15 @@ export function start(options: StartOptions, hot?: Hot) {
   // Pick mode: the page does not react to the click, the picker takes it.
   function show(el: Element) {
     hovered = el;
-    const r = el.getBoundingClientRect();
-    Object.assign(hl.style, { display: 'block', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    const r = outerArea(el); // the card must not cover the space it is about
+    frame(el);
     const source = resolveSource(el);
     const target = describeElement(el);
     (card.querySelector('.name') as HTMLElement).textContent = source.component ?? target.tag;
     (card.querySelector('.file') as HTMLElement).textContent = sourceLabel(source) ?? target.selector;
     (card.querySelector('.meta') as HTMLElement).textContent =
-      `${target.tag}${target.classes.length ? '.' + target.classes.slice(0, 2).join('.') : ''} · ${target.rect.width}×${target.rect.height}`;
+      `${target.tag}${namedClasses(target.classes).slice(0, 2).map((c) => `.${c}`).join('')} · ${target.rect.width}×${target.rect.height}`;
+    writeSpacing(card.querySelector('.spacing-text') as HTMLElement, target.box);
     card.style.display = 'block';
     const c = card.getBoundingClientRect();
     const above = r.top - c.height - 8;
@@ -779,6 +894,8 @@ export function start(options: StartOptions, hot?: Hot) {
       settings[key] = box.checked;
       syncHold();
       saveJson(KEY.settings, settings);
+      if (popover) refreshBox();
+      else if (picking && hovered) show(hovered);
     });
   }
 
