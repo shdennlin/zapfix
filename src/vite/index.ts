@@ -37,11 +37,13 @@ export const startCall = (options: object, hold: boolean) => `start(${JSON.strin
 export function zapfix(options: ZapfixOptions = {}): Plugin {
   const dir = options.dir ?? '.zapfix';
   let root = process.cwd();
+  let base = '/';
   return {
     name: 'zapfix',
     apply: 'serve',
     configResolved(config) {
       root = config.root;
+      base = config.base;
     },
     resolveId(id) {
       return id === VIRTUAL ? RESOLVED : null;
@@ -55,7 +57,7 @@ export function zapfix(options: ZapfixOptions = {}): Plugin {
     transformIndexHtml() {
       // An inline `import 'virtual:…'` would reach the browser as written; a src is served by Vite.
       // First in the head: the picker must listen on the window before the page's own code does.
-      return [{ tag: 'script', attrs: { type: 'module', src: `/@id/__x00__${VIRTUAL}` }, injectTo: 'head-prepend' }];
+      return [{ tag: 'script', attrs: { type: 'module', src: `${base}@id/__x00__${VIRTUAL}` }, injectTo: 'head-prepend' }];
     },
     transform(code, id) {
       if (!KIT_ENTRY.test(id.split('?')[0])) return null;
