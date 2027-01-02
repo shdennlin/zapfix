@@ -220,7 +220,7 @@ A native `<dialog>` opened with `showModal()` lives in the browser's top layer, 
 
 The receiving endpoint exists only in the dev server, answers only this machine (the connection comes from a loopback address, is addressed to `localhost`/`127.0.0.1`/`[::1]`, and carries no `X-Forwarded-For` or `Forwarded`), caps the body at 256 KB and 100 notes, and writes only under `dir`, whose `.gitignore` is `*`. The dev server does not serve that folder.
 
-So sending gives a 403 from another device, through a proxy or tunnel that adds those headers, and when the dev server runs in a container that sees your browser at another address.
+So sending gives a 403 from another device, through a proxy or tunnel that adds those headers, and when the dev server runs in a container that sees your browser at another address. A tunnel or proxy on your machine that adds neither header cannot be told from you: do not open one to people you do not trust.
 
 </details>
 

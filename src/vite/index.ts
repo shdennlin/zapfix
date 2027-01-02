@@ -2,7 +2,7 @@ import type { Plugin } from 'vite';
 import { readFileSync } from 'node:fs';
 import type { SourceMapPayload } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { leadsToNotes } from './folder.js';
+import { isNotes, leadsToNotes } from './folder.js';
 import { correctPlaces, keepJsxSource } from './jsx.js';
 import { BadBatch, MAX_BODY_BYTES, isLocalRequest, parseBatch, writeBatch } from './handler.js';
 
@@ -61,11 +61,16 @@ export function zapfix(options: ZapfixOptions = {}): Plugin {
     resolveId(id) {
       return id === VIRTUAL ? RESOLVED : null;
     },
-    async load(id) {
-      if (id !== RESOLVED) return null;
-      const client = readFileSync(fileURLToPath(new URL('../client.js', import.meta.url)), 'utf8');
-      const hold = await canHold((source) => this.resolve(source));
-      return `${client}\n${startCall({ endpoint: ENDPOINT, editor: `${base}__open-in-editor`, cwd: process.cwd(), toggleCode: options.toggleCode ?? 'KeyP', dir }, hold)}\n`;
+    load: {
+      // Before Vite's own plugins, which read the file for `?raw` and `?url`.
+      order: 'pre',
+      async handler(id) {
+        if (isNotes(id, dir, root)) throw new Error('zapfix does not serve its notes');
+        if (id !== RESOLVED) return null;
+        const client = readFileSync(fileURLToPath(new URL('../client.js', import.meta.url)), 'utf8');
+        const hold = await canHold((source) => this.resolve(source));
+        return `${client}\n${startCall({ endpoint: ENDPOINT, editor: `${base}__open-in-editor`, cwd: process.cwd(), toggleCode: options.toggleCode ?? 'KeyP', dir }, hold)}\n`;
+      },
     },
     transformIndexHtml() {
       // An inline `import 'virtual:…'` would reach the browser as written; a src is served by Vite.

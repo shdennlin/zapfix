@@ -177,6 +177,20 @@ describe('the notes folder', () => {
     await refused(port, '/.zapfix/key');
   });
 
+  it('is not served through an alias', async () => {
+    const root = project();
+    fill(join(root, '.zapfix'));
+    const port = await start(root, undefined, { resolve: { alias: { '~': root, '@': join(root, 'src/lib') } } });
+    const open: string[] = [];
+    for (const at of ['/@id/~/', '/~/', '/@id/@/../../', '/@/../../']) {
+      for (const file of ['batches/1/notes.md?raw', 'batches/1/notes.md?import&raw', 'batches/1/notes.md?url&inline', 'batches/1/notes.md?import&url&inline', 'batches/1/notes.json?import', 'batches/1/x.js', 'batches/1/x.js?import']) {
+        const { text } = await send(port, `${at}.zapfix/${file}`);
+        if (text.includes(SECRET) || text.includes(Buffer.from(SECRET).toString('base64'))) open.push(at + file);
+      }
+    }
+    expect(open).toEqual([]);
+  });
+
   it('is not served by a server that has Vite below a path of its own', async () => {
     const root = project();
     fill(join(root, '.zapfix'));

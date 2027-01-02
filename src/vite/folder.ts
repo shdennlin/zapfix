@@ -29,6 +29,18 @@ const decode = (s: string) =>
     }
   });
 
+function notesFolder(root: string, dir: string): string {
+  const out = real(join(root, dir)); // as writeBatch() does
+  // With the project inside the notes folder (`dir: '.'`) only the batches are notes.
+  return within(out, real(root)) ? join(out, 'batches') : out;
+}
+
+/** The same for a module, once Vite has resolved it: an alias can lead here from a URL that does not show it. */
+export function isNotes(id: string, dir: string, root: string): boolean {
+  const file = id.split('?')[0];
+  return isAbsolute(file) && within(notesFolder(root, dir), real(file));
+}
+
 /** Every file Vite could take this URL for: below the project or the public folder, or by its full path. */
 function filesOf(url: string, { root, base, publicDir }: Places): string[] {
   const paths = [url.split('?')[0]];
@@ -67,8 +79,6 @@ export interface Places {
  * `server.fs.deny`: setting that from a plugin drops Vite's own entries, and `dir` may hold glob characters.
  */
 export function leadsToNotes(url: string, dir: string, places: Places): boolean {
-  const out = real(join(places.root, dir)); // as writeBatch() does
-  // With the project inside the notes folder (`dir: '.'`) only the batches are notes.
-  const notes = within(out, real(places.root)) ? join(out, 'batches') : out;
+  const notes = notesFolder(places.root, dir);
   return filesOf(url, places).some((file) => within(notes, real(file)));
 }
