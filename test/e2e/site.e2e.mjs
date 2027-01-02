@@ -1,4 +1,4 @@
-// Real browser on the built online playground: pick on the dashboard, send, and read what the AI would get.
+// Real browser on the playground (site/) as it is published, without a server: pick on the dashboard, send, and read what the AI would get.
 import { build, preview } from 'vite';
 import { chromium } from 'playwright';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -37,6 +37,9 @@ try {
   assert.match(await sr('.card .file').textContent(), /demo\/app\/src\/App\.svelte:\d+/, 'the published page still knows its source');
   await shot('site-pick');
   await page.click('.acme h1');
+  assert.equal(await sr('.pop textarea').count(), 1);
+  assert.equal(await sr('[data-act="editor"]').isVisible(), false, 'there is no dev server to open an editor');
+  assert.equal(await sr('[data-choice="editor"]').count(), 0, 'and no setting for it');
   await page.keyboard.type('Too much space below');
   await page.keyboard.press('Control+Enter');
   await page.locator('.acme .card').first().click({ position: { x: 4, y: 4 } });

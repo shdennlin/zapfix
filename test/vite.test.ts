@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { BadBatch, MAX_NOTES, isLocalHost, parseBatch, writeBatch } from '../src/vite/handler.js';
 import { canHold, zapfix, startCall } from '../src/vite/index.js';
@@ -113,6 +114,12 @@ describe('plugin', () => {
   it('gives the picker the hot API only when it can hold', () => {
     expect(startCall({ dir: 'd' }, true)).toBe('start({"dir":"d"}, import.meta.hot);');
     expect(startCall({ dir: 'd' }, false)).toBe('start({"dir":"d"});');
+  });
+  // Checked with Vite's own reading of `base`, which is not always what was written.
+  it.each([[undefined, '/'], ['/app/', '/app/'], ['/app', '/app/'], ['./', '/'], ['https://cdn.example/app/', '/app/']])('loads the picker from below the base of the app: %s', async (base, path) => {
+    const own = zapfix() as any;
+    await resolveConfig({ base, configFile: false, plugins: [own], logLevel: 'silent' }, 'serve');
+    expect(own.transformIndexHtml()[0].attrs.src).toBe(`${path}@id/__x00__virtual:zapfix/client`);
   });
   it('resolves its virtual module', () => {
     expect(plugin.resolveId('virtual:zapfix/client')).toBe('\0virtual:zapfix/client');

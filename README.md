@@ -132,7 +132,9 @@ Related library, not a note tool: [element-source](https://github.com/aidenybai/
 
 Elements with no box are walked through, the arrow keys never scroll the page, and a little mouse shake does not undo your choice. The path above the note box (`body › main › section.card › h2`) is clickable, and the layers you went up from stay in the list so you can go back down. A note that already exists keeps its target.
 
-A round button floats in the corner of the page. It also holds **Help** (shortcuts) and **Settings** (show spacing, hold page updates, copy the sentence after sending, keep the notes on the page, fold after sending, reset position).
+The small button next to the file opens it in your editor at that line. Vite finds the editor that is running (set `LAUNCH_EDITOR`, for example `LAUNCH_EDITOR=code`, to tell it which). Or choose one under **Open files in** in Settings: VS Code, VS Code Insiders, VSCodium or Zed. Your browser then opens it, and asks first. It is there when the framework's dev build names the file, so not with React 19 or plain JavaScript.
+
+A round button floats in the corner of the page. It also holds **Help** (shortcuts) and **Settings** (show spacing, hold page updates, which editor opens a file, copy the sentence after sending, keep the notes on the page, fold after sending, reset position).
 
 While you pick, the element's margin, border, padding and content are drawn in the colours of the browser's DevTools, and the card gives the values. The purple lines are the gap of a flex or grid container, its own or its parent's: a space that looks too wide is often the parent's gap and not a margin. **Show spacing** in Settings turns the drawing and the values off; the notes carry them either way. Text that wraps over several lines gets a plain box.
 
@@ -223,11 +225,9 @@ The receiving endpoint exists only in the dev server, answers only requests addr
 <details>
 <summary>Develop</summary>
 
-`bun run playground` opens a page on http://localhost:5190 with something to pick for each case: spacing, scaled and wrapped elements, menus, dialogs, lists, and a page that changes.
-
 `bun run demo` makes the pictures at the top of this page again from the app in `demo/app` (it needs ffmpeg).
 
-`bun run site` opens the online playground (`site/`) on your machine. It is published to GitHub Pages on every push to `main`. It has no dev server behind it, so it shows what your AI would get in place of writing it to a file.
+`bun run site` opens the playground (`site/`) on http://localhost:5190/zapfix/: a dashboard, and something to pick for each case, such as spacing, menus, dialogs, lists and a page that changes. There it runs the real plugin, so notes are written to `site/.zapfix/`. The same page is published to GitHub Pages on every push to `main`; it has no dev server behind it, so it shows what your AI would get in place of writing it to a file.
 
 `bunx vitest run` (unit, CLI, skill, plugin manifests); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
 

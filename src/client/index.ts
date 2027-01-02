@@ -2,12 +2,13 @@ import { createCollector } from '../core/batch.js';
 import { boxParts, readBox, rings, scaleOf } from '../core/box.js';
 import { describeElement, namedClasses } from '../core/describe.js';
 import { locate, parseDraft, type Draft, type OpenNote } from '../core/draft.js';
+import { EDITORS, editorUrl } from '../core/editor.js';
 import { extendBy, gapsOf } from '../core/gaps.js';
 import { createHold, type Hot } from '../core/hold.js';
 import { breadcrumb, jumpTo, step, visibleWindow, type Direction, type NavState } from '../core/navigate.js';
 import { placeBeside } from '../core/place.js';
 import { resolveSource, sourceLabel } from '../core/resolve.js';
-import type { Batch, BoxModel, Note } from '../types.js';
+import type { Batch, BoxModel, Note, SourceRef } from '../types.js';
 
 /** What became of a batch: the numbers its notes got, and what to paste to the AI. */
 export interface Sent {
@@ -23,6 +24,10 @@ export interface StartOptions {
   toggleCode: string;
   /** Folder the batches are written to, shown in Settings. */
   dir: string;
+  /** Vite's address that opens a file in the editor. Without it there is no button for that. */
+  editor?: string;
+  /** The folder the dev server runs in: what a relative file is relative to. */
+  cwd?: string;
   /** Takes the batch in place of the dev server: for a page that has none, such as the one in site/. */
   send?: (batch: Batch) => Promise<Sent>;
 }
@@ -38,13 +43,15 @@ interface Settings {
   collapseAfterSend: boolean;
   /** Keep Vite's updates back while picking or writing. */
   holdUpdates: boolean;
+  /** Which editor opens a file: a key of EDITORS. */
+  editor: string;
 }
 
 const HOST_ATTR = 'data-zapfix';
 const KEY = { settings: 'zapfix:settings', open: 'zapfix:open', position: 'zapfix:position' };
 // Per tab, and gone with it: what was not sent yet.
 const DRAFT_KEY = 'zapfix:draft';
-const DEFAULTS: Settings = { showSpacing: true, copyPrompt: true, keepNotes: false, collapseAfterSend: false, holdUpdates: true };
+const DEFAULTS: Settings = { showSpacing: true, copyPrompt: true, keepNotes: false, collapseAfterSend: false, holdUpdates: true, editor: 'auto' };
 
 const CSS = `
 :host { all: initial; }
@@ -75,7 +82,11 @@ kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; backg
 .pin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #4c8dff; color: #fff; font-weight: 700; text-align: center; line-height: 20px; cursor: pointer; z-index: 2; border: 0; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .pin.sent { width: auto; min-width: 20px; padding: 0 5px; border-radius: 10px; background: #4a5568; }
 .pop { position: fixed; z-index: 4; width: 280px; background: #1b212b; color: #e8ecf2; border: 1px solid #414a59; border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
-.pop .where { color: #98a1ae; margin-bottom: 6px; overflow-wrap: anywhere; }
+.at { display: flex; align-items: flex-start; gap: 4px; margin-bottom: 6px; }
+.pop .where { color: #98a1ae; overflow-wrap: anywhere; }
+.edit { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -3px 0; padding: 0; border: 0; border-radius: 5px; background: none; color: #98a1ae; cursor: pointer; }
+.edit:hover, .edit:focus-visible { background: #2c3647; color: #fff; }
+.edit[hidden] { display: none; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 2px; margin-bottom: 6px; }
 .crumb { background: none; border: 1px solid transparent; border-radius: 5px; color: #98a1ae; font-size: 11px; padding: 1px 5px; cursor: pointer; }
 .crumb:hover { color: #e8ecf2; background: #1d2535; }
@@ -138,7 +149,9 @@ button.b:disabled { opacity: .5; cursor: default; }
 .panel label.opt { cursor: pointer; }
 .panel .opt b { color: #e8ecf2; font-weight: 500; }
 .panel .opt small { grid-column: 1; color: #98a1ae; font-size: 11px; }
-.panel .opt input, .panel .opt button { grid-column: 2; grid-row: 1 / span 2; }
+.panel .opt input, .panel .opt button, .panel .opt select { grid-column: 2; grid-row: 1 / span 2; }
+.panel .opt select { padding: 4px 6px; border: 1px solid #414a59; border-radius: 6px; background: #232a36; color: #e8ecf2; color-scheme: dark; cursor: pointer; }
+.panel .opt select:focus-visible { outline: 2px solid #f0a54a; outline-offset: 2px; }
 .panel .opt input { appearance: none; position: relative; width: 30px; height: 18px; margin: 0; border-radius: 9px; background: #4a5568; cursor: pointer; transition: background .15s; }
 .panel .opt input::before { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .panel .opt input:checked { background: #4c8dff; }
@@ -180,7 +193,9 @@ const storeDraft = (draft: Draft) => {
   }
 };
 
-const option = (key: keyof Settings, name: string, hint: string) =>
+/** The settings that are on or off. */
+type Switch = Exclude<keyof Settings, 'editor'>;
+const option = (key: Switch, name: string, hint: string) =>
   `<label class="opt"><b>${name}</b><small>${hint}</small><input type="checkbox" role="switch" data-setting="${key}"></label>`;
 
 /** `hot` is given only when Vite's updates can be kept back (see core/hold.ts). */
@@ -227,6 +242,7 @@ export function start(options: StartOptions, hot?: Hot) {
           ${option('showSpacing', 'Show spacing', 'Margin, border, padding and gap, as in DevTools')}
           <div class="legend"><span class="k margin">margin</span><span class="k border">border</span><span class="k padding">padding</span><span class="k content">content</span><span class="k gap">gap</span></div>
           ${hot ? option('holdUpdates', 'Hold page updates', 'The page does not change while you pick or write') : ''}
+          ${options.editor ? `<label class="opt"><b>Open files in</b><small>Auto takes the editor that is running</small><select data-choice="editor">${EDITORS.map((e) => `<option value="${e.key}">${e.name}</option>`).join('')}</select></label>` : ''}
         </fieldset>
         <fieldset><legend>After sending</legend>
           ${option('copyPrompt', 'Copy the sentence for my AI', 'Ready to paste into the chat')}
@@ -548,10 +564,12 @@ export function start(options: StartOptions, hot?: Hot) {
     let nav: NavState | null = el && { current: el, trail: [] };
     const pop = document.createElement('div');
     pop.className = 'pop';
-    pop.innerHTML = `${id === null ? '<div class="crumbs" role="group" aria-label="Choose another layer"></div>' : ''}<div class="where"></div><div class="spacing-text"></div><textarea placeholder="What should change here?"></textarea>
+    pop.innerHTML = `${id === null ? '<div class="crumbs" role="group" aria-label="Choose another layer"></div>' : ''}<div class="at"><div class="where"></div><button class="edit" data-act="editor" title="Open in your editor" aria-label="Open in your editor" hidden>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 4.5L1 8l3.5 3.5M11.5 4.5L15 8l-3.5 3.5M9.5 2.5l-3 11"/></svg></button></div><div class="spacing-text"></div><textarea placeholder="What should change here?"></textarea>
       <div class="row">${note ? '<button class="b" data-act="remove">Remove</button>' : ''}
       <button class="b" data-act="cancel">Cancel</button><button class="b primary" data-act="save">${note ? 'Save' : 'Add'} ⌘↵</button></div>`;
     const whereEl = pop.querySelector('.where') as HTMLElement;
+    const editBtn = pop.querySelector('.edit') as HTMLButtonElement;
     const crumbsEl = pop.querySelector('.crumbs') as HTMLElement | null;
     const area = pop.querySelector('textarea') as HTMLTextAreaElement;
     area.value = saved?.text ?? note?.text ?? '';
@@ -565,6 +583,7 @@ export function start(options: StartOptions, hot?: Hot) {
     const refresh = () => {
       const label = sourceLabel(known.source) ?? known.target.selector;
       whereEl.textContent = nav ? label : `${label} · not found on the page now`;
+      editBtn.hidden = !options.editor || !known.source.file;
       writeSpacing(pop.querySelector('.spacing-text') as HTMLElement, known.target.box);
       if (crumbsEl) crumbsEl.textContent = '';
       if (!nav) {
@@ -626,7 +645,10 @@ export function start(options: StartOptions, hot?: Hot) {
     pop.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest('[data-act]')?.getAttribute('data-act');
       if (act === 'save') save();
-      else if (act === 'cancel') closePopover();
+      else if (act === 'editor') {
+        void openInEditor(known.source);
+        area.focus();
+      } else if (act === 'cancel') closePopover();
       else if (act === 'remove' && id !== null) {
         collector.remove(id);
         elements.delete(id);
@@ -679,6 +701,30 @@ export function start(options: StartOptions, hot?: Hot) {
       const ok = document.execCommand('copy');
       ta.remove();
       return ok;
+    }
+  }
+
+  async function openInEditor(source: SourceRef) {
+    const at = sourceLabel(source);
+    if (!options.editor || !source.file || !at) return;
+    const url = editorUrl(settings.editor, source, options.cwd);
+    if (url) {
+      // Inside the picker, or pick mode would take the click for one on the page.
+      const link = document.createElement('a');
+      link.href = url;
+      root.append(link);
+      link.click();
+      link.remove();
+      say(`Opening ${at} in ${EDITORS.find((e) => e.key === settings.editor)?.name}. If nothing opens, check that it is installed.`);
+      return;
+    }
+    try {
+      const res = await fetch(`${options.editor}?file=${encodeURIComponent(at)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      // Vite does not say whether an editor was found: that is only in its terminal.
+      say(`Opening ${at}. If nothing opens, look in the terminal of your dev server.`);
+    } catch (e) {
+      say(`Not opened: ${(e as Error).message}`);
     }
   }
 
@@ -888,7 +934,7 @@ export function start(options: StartOptions, hot?: Hot) {
   addEventListener('resize', placePins);
 
   for (const box of root.querySelectorAll<HTMLInputElement>('[data-setting]')) {
-    const key = box.dataset.setting as keyof Settings;
+    const key = box.dataset.setting as Switch;
     box.checked = settings[key];
     box.addEventListener('change', () => {
       settings[key] = box.checked;
@@ -896,6 +942,16 @@ export function start(options: StartOptions, hot?: Hot) {
       saveJson(KEY.settings, settings);
       if (popover) refreshBox();
       else if (picking && hovered) show(hovered);
+    });
+  }
+
+  const choice = root.querySelector<HTMLSelectElement>('[data-choice="editor"]');
+  if (choice) {
+    choice.value = settings.editor;
+    if (choice.selectedIndex < 0) choice.value = settings.editor = 'auto'; // one that is not offered any more
+    choice.addEventListener('change', () => {
+      settings.editor = choice.value;
+      saveJson(KEY.settings, settings);
     });
   }
 

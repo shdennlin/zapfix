@@ -1,28 +1,32 @@
-// Real browser on the playground: the spacing of the element is drawn where it is, said in words, sent with
+// Real browser on the playground (site/) as it runs on your machine, with the real plugin: the spacing of the element is drawn where it is, said in words, sent with
 // the note, and can be turned off.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
-const root = fileURLToPath(new URL('../playground/', import.meta.url));
+const root = fileURLToPath(new URL('../../site/', import.meta.url));
 const dir = '.zapfix-e2e'; // not the folder of someone who is trying the playground
 const clean = () => rmSync(join(root, dir), { recursive: true, force: true });
 clean();
-const { svelte } = await import('@sveltejs/vite-plugin-svelte');
-const { zapfix } = await import('../../dist/vite/index.js');
-const server = await createServer({ root, configFile: false, cacheDir: join(root, dir, 'vite'), plugins: [svelte(), zapfix({ dir })], server: { port: 5195, strictPort: true, fs: { allow: ['../..'] } }, logLevel: 'error' });
+process.env.ZAPFIX_DIR = dir;
+// In place of the editor: a program with the name of VS Code's, that writes down what it was asked to open.
+mkdirSync(join(root, dir));
+const opened = join(root, dir, 'opened.txt');
+process.env.LAUNCH_EDITOR = join(root, dir, 'code');
+writeFileSync(process.env.LAUNCH_EDITOR, `#!/bin/sh\nprintf '%s\\n' "$@" > '${opened}.new' && mv '${opened}.new' '${opened}'\n`, { mode: 0o755 });
+const server = await createServer({ root, configFile: join(root, 'vite.config.js'), cacheDir: join(root, dir, 'vite'), server: { port: 5195, strictPort: true }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch();
 const shots = process.env.PN_SHOTS;
 try {
-  const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
+  const page = await browser.newPage({ viewport: { width: 1100, height: 760 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://localhost:5195/');
+  await page.goto('http://localhost:5195/zapfix/');
   await page.waitForSelector('#live');
   await page.waitForSelector('[data-zapfix]', { state: 'attached' });
   const sr = (sel) => page.locator(`[data-zapfix] >> ${sel}`);
@@ -114,6 +118,7 @@ try {
   // Border widths are whole pixels in the browser, so 17.99 is drawn as 17.
   for (const w of (await area('padding')).widths) assert.ok(w >= 17 && w <= 18, `the drawing follows the scale: ${w}`);
 
+  await page.locator('[data-testid="inline-wrap"]').scrollIntoViewIfNeeded();
   const line = await page.locator('[data-testid="inline-wrap"]').evaluate((el) => {
     const rects = el.getClientRects();
     const r = rects[rects.length - 1];
@@ -139,12 +144,53 @@ try {
   assert.ok(arrow.width > arrow.text - 1 && arrow.width > 3, `the arrow between layers has its own width: ${JSON.stringify(arrow)}`);
   assert.equal(arrow.back, 'rgba(0, 0, 0, 0)', 'and is no line');
   await readable('.pop .crumbs .then >> nth=0', '.pop');
-  await page.keyboard.type('Too much room below');
+  // The button next to the file opens it in the editor, at the line, and the note can go on.
+  const file = await sr('.pop .where').textContent();
+  await page.keyboard.type('Too much ');
+  const openButton = sr('.pop [data-act="editor"]');
+  assert.equal(await openButton.getAttribute('aria-label'), 'Open in your editor');
+  await openButton.click();
+  for (let i = 0; i < 50 && !existsSync(opened); i++) await page.waitForTimeout(100);
+  const asked = readFileSync(opened, 'utf8').trim().split('\n').pop();
+  assert.match(file, /^site\/src\/scenarios\/Spacing\.svelte:\d+:\d+$/);
+  assert.equal(asked, join(process.cwd(), file), 'the file, line and column of the element');
+  await page.keyboard.type('room below');
+  // An editor chosen in the settings is opened by its own address, and Vite is not asked.
+  rmSync(opened);
+  await page.evaluate(() => {
+    window.__sameLoad = true;
+    addEventListener('beforeunload', () => (window.__left = true));
+    document.querySelector('[data-zapfix]').shadowRoot.addEventListener('click', (e) => {
+      const link = e.target.closest('a[href]');
+      if (!link) return;
+      window.__address = link.href;
+      e.preventDefault(); // no editor in a test
+    }, true);
+  });
+  const choose = async (name) => {
+    await sr('[data-act="settings"]').click();
+    await sr('[data-choice="editor"]').selectOption({ label: name });
+    await sr('[data-act="settings"]').click();
+  };
+  assert.equal(await sr('[data-choice="editor"]').inputValue(), 'auto', 'Auto to begin with');
+  await choose('VS Code');
+  await openButton.click();
+  assert.equal(await page.evaluate(() => window.__address), `vscode://file${join(process.cwd(), file)}`);
+  await choose('Zed');
+  await openButton.click();
+  assert.equal(await page.evaluate(() => window.__address), `zed://file${join(process.cwd(), file)}`);
+  assert.match(await sr('.msg').textContent(), /in Zed/);
+  assert.equal(await sr('.pop').count(), 1, 'the picker did not take the link for an element of the page');
+  assert.equal(existsSync(opened), false, 'Vite was not asked');
+  assert.equal(await page.evaluate(() => window.__left), undefined);
+  assert.equal(await sr('.pop textarea').inputValue(), 'Too much room below', 'the note box has the focus again');
   await page.keyboard.press('Control+Enter');
   await page.keyboard.press('Alt+Enter');
   await sr('.msg').filter({ hasText: 'Sent' }).waitFor();
   const md = readFileSync(join(root, dir, 'batches', '1', 'notes.md'), 'utf8');
   assert.match(md, /Spacing: margin 0 0 56px/);
+  assert.equal(await page.locator('#received pre').count(), 0, 'with a server the notes are written, not shown');
+  assert.match(await page.locator('#received .empty').textContent(), /site\/\.zapfix\/batches/);
   assert.match(readFileSync(join(root, dir, 'batches', '1', 'notes.json'), 'utf8'), /"margin"/);
 
   // A pin is not drawn over the card.
@@ -174,6 +220,7 @@ try {
   await hover('margin-far');
   assert.equal(await sr('.hl').isVisible(), true);
   assert.equal(await sr('.hl .margin').isVisible(), false, 'still off after a reload');
+  assert.equal(await sr('[data-choice="editor"]').inputValue(), 'zed', 'the editor is kept too');
   await page.keyboard.press('Escape');
 
   // The playground's menus: open, press the pick button, pick an item.
