@@ -1,10 +1,10 @@
 <script>
   import logo from '../../docs/images/logo.svg';
   import Dashboard from '../../demo/app/src/App.svelte';
-  import Spacing from '../../test/playground/src/Spacing.svelte';
-  import Shapes from '../../test/playground/src/Shapes.svelte';
-  import Layers from '../../test/playground/src/Layers.svelte';
-  import Live from '../../test/playground/src/Live.svelte';
+  import Spacing from './scenarios/Spacing.svelte';
+  import Shapes from './scenarios/Shapes.svelte';
+  import Layers from './scenarios/Layers.svelte';
+  import Live from './scenarios/Live.svelte';
   import Received from './Received.svelte';
   import Install from './Install.svelte';
   // The button is the shortcut, for someone who does not know it yet.

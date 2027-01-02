@@ -223,11 +223,9 @@ The receiving endpoint exists only in the dev server, answers only requests addr
 <details>
 <summary>Develop</summary>
 
-`bun run playground` opens a page on http://localhost:5190 with something to pick for each case: spacing, scaled and wrapped elements, menus, dialogs, lists, and a page that changes.
-
 `bun run demo` makes the pictures at the top of this page again from the app in `demo/app` (it needs ffmpeg).
 
-`bun run site` opens the online playground (`site/`) on your machine. It is published to GitHub Pages on every push to `main`. It has no dev server behind it, so it shows what your AI would get in place of writing it to a file.
+`bun run site` opens the playground (`site/`) on http://localhost:5190/zapfix/: a dashboard, and something to pick for each case, such as spacing, menus, dialogs, lists and a page that changes. There it runs the real plugin, so notes are written to `site/.zapfix/`. The same page is published to GitHub Pages on every push to `main`; it has no dev server behind it, so it shows what your AI would get in place of writing it to a file.
 
 `bunx vitest run` (unit, CLI, skill, plugin manifests); `bun run e2e` builds, then drives real Chromium against a small Svelte app in `test/fixture` and the built CLI, and checks reloads, hot updates and holding them on temporary copies of it and of a small SvelteKit app in `test/fixture-kit`.
 

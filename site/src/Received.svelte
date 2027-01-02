@@ -1,6 +1,7 @@
 <script>
   import { received } from './received.svelte.js';
   import Code from './Code.svelte';
+  const online = __ONLINE__;
   let section;
   $effect(() => {
     if (received.batch > 0) section.scrollIntoView({ block: 'start' });
@@ -18,6 +19,8 @@
   <div aria-live="polite">
     {#if received.batch > 0}
       <Code text={received.markdown} label="The notes as your AI reads them" />
+    {:else if !online}
+      <p class="empty">This page runs on your machine, so Send writes the notes to <code>site/.zapfix/batches/</code>, as it would in your project.</p>
     {:else}
       <p class="empty">Nothing sent yet. Pick something on the dashboard, write what should change, and press Send.</p>
     {/if}

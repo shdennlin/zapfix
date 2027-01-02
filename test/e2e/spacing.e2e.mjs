@@ -1,4 +1,4 @@
-// Real browser on the playground: the spacing of the element is drawn where it is, said in words, sent with
+// Real browser on the playground (site/) as it runs on your machine, with the real plugin: the spacing of the element is drawn where it is, said in words, sent with
 // the note, and can be turned off.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -7,22 +7,21 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
-const root = fileURLToPath(new URL('../playground/', import.meta.url));
+const root = fileURLToPath(new URL('../../site/', import.meta.url));
 const dir = '.zapfix-e2e'; // not the folder of someone who is trying the playground
 const clean = () => rmSync(join(root, dir), { recursive: true, force: true });
 clean();
-const { svelte } = await import('@sveltejs/vite-plugin-svelte');
-const { zapfix } = await import('../../dist/vite/index.js');
-const server = await createServer({ root, configFile: false, cacheDir: join(root, dir, 'vite'), plugins: [svelte(), zapfix({ dir })], server: { port: 5195, strictPort: true, fs: { allow: ['../..'] } }, logLevel: 'error' });
+process.env.ZAPFIX_DIR = dir;
+const server = await createServer({ root, configFile: join(root, 'vite.config.js'), cacheDir: join(root, dir, 'vite'), server: { port: 5195, strictPort: true }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch();
 const shots = process.env.PN_SHOTS;
 try {
-  const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
+  const page = await browser.newPage({ viewport: { width: 1100, height: 760 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://localhost:5195/');
+  await page.goto('http://localhost:5195/zapfix/');
   await page.waitForSelector('#live');
   await page.waitForSelector('[data-zapfix]', { state: 'attached' });
   const sr = (sel) => page.locator(`[data-zapfix] >> ${sel}`);
@@ -114,6 +113,7 @@ try {
   // Border widths are whole pixels in the browser, so 17.99 is drawn as 17.
   for (const w of (await area('padding')).widths) assert.ok(w >= 17 && w <= 18, `the drawing follows the scale: ${w}`);
 
+  await page.locator('[data-testid="inline-wrap"]').scrollIntoViewIfNeeded();
   const line = await page.locator('[data-testid="inline-wrap"]').evaluate((el) => {
     const rects = el.getClientRects();
     const r = rects[rects.length - 1];
@@ -145,6 +145,8 @@ try {
   await sr('.msg').filter({ hasText: 'Sent' }).waitFor();
   const md = readFileSync(join(root, dir, 'batches', '1', 'notes.md'), 'utf8');
   assert.match(md, /Spacing: margin 0 0 56px/);
+  assert.equal(await page.locator('#received pre').count(), 0, 'with a server the notes are written, not shown');
+  assert.match(await page.locator('#received .empty').textContent(), /site\/\.zapfix\/batches/);
   assert.match(readFileSync(join(root, dir, 'batches', '1', 'notes.json'), 'utf8'), /"margin"/);
 
   // A pin is not drawn over the card.

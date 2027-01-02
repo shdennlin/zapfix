@@ -1,4 +1,4 @@
-// Real browser on the built online playground: pick on the dashboard, send, and read what the AI would get.
+// Real browser on the playground (site/) as it is published, without a server: pick on the dashboard, send, and read what the AI would get.
 import { build, preview } from 'vite';
 import { chromium } from 'playwright';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
