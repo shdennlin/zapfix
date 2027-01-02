@@ -54,7 +54,8 @@ export function zapfix(options: ZapfixOptions = {}): Plugin {
     },
     transformIndexHtml() {
       // An inline `import 'virtual:…'` would reach the browser as written; a src is served by Vite.
-      return [{ tag: 'script', attrs: { type: 'module', src: `/@id/__x00__${VIRTUAL}` }, injectTo: 'body' }];
+      // First in the head: the picker must listen on the window before the page's own code does.
+      return [{ tag: 'script', attrs: { type: 'module', src: `/@id/__x00__${VIRTUAL}` }, injectTo: 'head-prepend' }];
     },
     transform(code, id) {
       if (!KIT_ENTRY.test(id.split('?')[0])) return null;
